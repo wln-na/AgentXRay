@@ -94,6 +94,7 @@ export interface SessionMessage {
   id: string | null;
   timestamp: string | null;
   role: string;
+  injected?: boolean;
   content: MessageContentPart[] | null;
   usage: MessageUsage | null;
   model: string | null;

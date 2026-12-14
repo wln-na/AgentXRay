@@ -165,6 +165,8 @@ export interface SessionMessage {
   toolName: string | null;
   details: Record<string, unknown> | null;
   isError: boolean;
+  /** Machine-injected context that must not start a new user turn. */
+  injected?: boolean;
   /** Codex response-item turn identifier, when the source log provides one. */
   turnId?: string | null;
   /** some platforms attach reasoning text directly on the assistant record */
