@@ -128,7 +128,9 @@ def ready(previous_boot: str | None) -> dict:
 
 
 def verify_synthetic() -> None:
-    with tempfile.TemporaryDirectory(prefix="agentxray-deploy-check-") as temporary:
+    state = Path.home() / ".local/share/agentxray"
+    state.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".synthetic-check-", dir=state) as temporary:
         projects = Path(temporary) / "projects"
         project = projects / "synthetic-project"
         project.mkdir(parents=True)

@@ -89,6 +89,16 @@ with tempfile.TemporaryDirectory(prefix="agentxray-deploy-test-") as scratch:
     service.write_bytes(original)
     deploy.Path.home = classmethod(lambda cls: home)
     deploy.sys.platform = "linux"
+    verify_synthetic = deploy.verify_synthetic
+    def synthetic_get(path):
+        from urllib.parse import urlparse, parse_qs
+        projects = Path(parse_qs(urlparse(path).query)["dir"][0])
+        assert projects.is_relative_to(home)
+        rows = (projects / "synthetic-project/deployment-check.jsonl").read_text().splitlines()
+        assert len(rows) == 3
+        return {"messages": [{"role": "user"}, {"injected": True}, {"role": "assistant"}]}
+    deploy.get_json = synthetic_get
+    verify_synthetic()
     commands = []
     deploy.run = lambda args, **kwargs: commands.append(args) or ""
     deploy.get_json = lambda path: {"bootId": "previous-boot"}
