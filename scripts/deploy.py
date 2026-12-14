@@ -225,7 +225,16 @@ def install_release(archive: Path) -> None:
             except subprocess.CalledProcessError:
                 # A failed bootstrap can leave no loaded job during rollback.
                 pass
-            run(["launchctl", "bootstrap", domain, str(service)])
+            deadline = time.monotonic() + 10
+            while True:
+                try:
+                    run(["launchctl", "bootstrap", domain, str(service)])
+                    break
+                except subprocess.CalledProcessError as error:
+                    if error.returncode != 5 or time.monotonic() >= deadline:
+                        raise
+                    # launchd can acknowledge bootout before unloading is complete.
+                    time.sleep(0.25)
         else:
             run(["systemctl", "--user", "daemon-reload"])
             run(["systemctl", "--user", "restart", "agentxray.service"])

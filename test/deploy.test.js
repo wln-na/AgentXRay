@@ -122,12 +122,23 @@ with tempfile.TemporaryDirectory(prefix="agentxray-deploy-test-") as scratch:
     }
     plist.write_bytes(plistlib.dumps(settings))
     deploy.verify_synthetic = lambda: None
+    import subprocess
+    bootstrap_attempts = []
+    def launchd_run(args, **kwargs):
+        commands.append(args)
+        if args[:2] == ["launchctl", "bootstrap"]:
+            bootstrap_attempts.append(args)
+            if len(bootstrap_attempts) < 3:
+                raise subprocess.CalledProcessError(5, args)
+        return ""
+    deploy.run = launchd_run
     deploy.install(archive)
     updated = plistlib.loads(plist.read_bytes())
     assert updated["WorkingDirectory"] != str(previous)
     assert updated["EnvironmentVariables"] == settings["EnvironmentVariables"]
     assert any(args[:2] == ["launchctl", "bootout"] for args in commands)
     assert any(args[:2] == ["launchctl", "bootstrap"] for args in commands)
+    assert len(bootstrap_attempts) == 3
 print("deployment artifact checks passed")
 `;
   const result = spawnSync('python3', ['-B', '-c', script], {
