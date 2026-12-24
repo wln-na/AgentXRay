@@ -189,7 +189,7 @@ await check('B 续聊用户', '会话忙时指令进入队列，/queue 卡片显
   await roleB.bridge.receive(roleB.event('b3', '/queue', { chatType: 'group', chatId: 'oc_mobile' }));
   const { card } = roleB.cards.at(-1);
   const text = JSON.stringify(card);
-  if (text.includes('hunter2') || text.includes('回归问题')) throw new Error('队列卡片泄露明文或密钥');
+  if (text.includes('fixture-secret') || text.includes('回归问题')) throw new Error('队列卡片泄露明文或密钥');
   const line = card.body.elements[0].text.content;
   if (!line.includes('「') || !line.includes('」')) throw new Error('队列卡片缺少「preview 摘要」行');
   const command = roleB.bridge.status().commands[0];

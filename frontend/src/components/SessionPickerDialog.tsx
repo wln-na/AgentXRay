@@ -470,7 +470,7 @@ export function SessionPickerDialog({ open, onOpenChange }: { open: boolean; onO
               />
             </div>
             <div data-testid="session-picker-id-search-hint" className="mt-1.5 text-[11px] text-muted-foreground">
-              支持输入完整会话 ID 直接定位，例如 01a1f32c-04b9-76f3-bf79-78fe7c2d7ab5
+              支持输入完整会话 ID 直接定位，例如 01900000-0000-7000-8000-000000000042
             </div>
           </div>
 

@@ -69,7 +69,7 @@ describe('session picker filtering', () => {
 
   it('finds a session by its complete UUID, including an explicit id prefix', () => {
     const { filterSessionPickerItems, sessionPickerProjectKey } = loadPicker();
-    const targetId = '01a1f32c-04b9-76f3-bf79-78fe7c2d7ab5';
+    const targetId = '01900000-0000-7000-8000-000000000042';
     const target = item('codex', targetId, { title: 'Target session', cwd: '/work/target' });
     const sameTitle = item('codex', 'other-session', { title: 'Target session', cwd: '/work/other' });
     const scope = { project: sessionPickerProjectKey(target), status: null, year: 'all', month: 'all' };
