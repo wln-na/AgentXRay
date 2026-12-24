@@ -78,6 +78,47 @@ test('cursor normalizeCursorRecord extracts <user_query>, text and tool_use', ()
   assert.deepEqual(cursorModule.normalizeCursorRecord({ role: 'user', message: { content: [] } }), []);
 });
 
+test('cursor source record identities distinguish repeated replies without changing standalone normalization', () => {
+  const record = {
+    role: 'assistant',
+    message: { content: [{ type: 'text', text: '测试已通过。' }] },
+  };
+  const standalone = cursorModule.normalizeCursorRecord(record);
+  assert.equal(standalone[0].id, null);
+  assert.equal(standalone[0].timestamp, null);
+
+  const first = cursorModule.normalizeCursorRecord(record, 0);
+  const repeated = cursorModule.normalizeCursorRecord(record, 3);
+  assert.ok(first[0].id);
+  assert.notEqual(first[0].id, repeated[0].id);
+  assert.deepEqual(cursorModule.normalizeCursorRecord(record, 0), first);
+  assert.notEqual(
+    cursorModule.normalizeCursorRecord(
+      {
+        ...record,
+        message: { content: [{ type: 'text', text: '测试仍然失败。' }] },
+      },
+      0
+    )[0].id,
+    first[0].id,
+    'a rewritten source record must not reuse the previous content identity'
+  );
+});
+
+test('cursor indexed fanout assigns distinct stable IDs to text and identical tool calls', () => {
+  const tool = { type: 'tool_use', name: 'Bash', input: { command: 'npm test' } };
+  const record = {
+    role: 'assistant',
+    message: { content: [{ type: 'text', text: '测试已通过。' }, tool, { ...tool }] },
+  };
+  const messages = cursorModule.normalizeCursorRecord(record, 7);
+  assert.equal(messages.length, 3);
+  assert.ok(messages.every((message) => typeof message.id === 'string' && message.id.length <= 512));
+  assert.equal(new Set(messages.map((message) => message.id)).size, 3);
+  assert.deepEqual(cursorModule.normalizeCursorRecord(record, 7), messages);
+  assert.ok(cursorModule.normalizeCursorRecord(record).every((message) => message.id === null));
+});
+
 test('cursor decodeProjectSlug is a best-effort path decode', () => {
   assert.equal(cursorModule.decodeProjectSlug('-Users-me-repo'), 'Users/me/repo');
   assert.equal(cursorModule.decodeProjectSlug('my-repo'), 'my-repo');
@@ -145,6 +186,44 @@ test('cursor parse tolerates torn/active-append state', async () => {
     assert.equal(payload.messages.length, 5, 'torn trailing line must be skipped, not fatal');
   } finally {
     await cleanup();
+  }
+});
+
+test('cursor full parsing keeps repeated replies claimable after append and reparse', async () => {
+  const { createVoicePlaybackStore } = require('../lib/voice-playback');
+  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'axr-cursor-repeat-'));
+  const filePath = path.join(tmp, 'repeated.jsonl');
+  const user = { role: 'user', message: { content: [{ type: 'text', text: '再测试一次。' }] } };
+  const assistant = { role: 'assistant', message: { content: [{ type: 'text', text: '测试已通过。' }] } };
+  const lines = [JSON.stringify(user), '', '{broken', JSON.stringify(assistant), 'null', '{"type":"turn_ended"}'];
+  try {
+    await fsp.writeFile(filePath, `${lines.join('\n')}\n`);
+    const initial = await cursorModule.parseCursorSessionFile(filePath);
+    assert.deepEqual(initial.messages, [
+      ...cursorModule.normalizeCursorRecord(user, 0),
+      ...cursorModule.normalizeCursorRecord(assistant, 1),
+    ]);
+    await fsp.appendFile(filePath, `${JSON.stringify(user)}\n${JSON.stringify(assistant)}\n`);
+    const full = await cursorModule.parseCursorSessionFile(filePath);
+    assert.deepEqual(full.messages.slice(0, initial.messages.length), initial.messages);
+    assert.deepEqual(full.messages.slice(2), [
+      ...cursorModule.normalizeCursorRecord(user, 4),
+      ...cursorModule.normalizeCursorRecord(assistant, 5),
+    ]);
+    assert.deepEqual((await cursorModule.parseCursorSessionFile(filePath)).messages, full.messages);
+    const replies = full.messages.filter((message) => message.role === 'assistant');
+    assert.ok(replies[0].id);
+    assert.notEqual(replies[0].id, replies[1].id);
+
+    const store = createVoicePlaybackStore();
+    const event = (message) => ({ platform: 'cursor', sessionId: 'repeated', messageId: message.id });
+    const firstClaim = store.claim({ owner: 'browser', event: event(replies[0]) });
+    assert.equal(firstClaim.claimed, true);
+    assert.equal(store.playback({ token: firstClaim.token, status: 'ended' }).ok, true);
+    const secondClaim = store.claim({ owner: 'desktop', event: event(replies[1]) });
+    assert.equal(secondClaim.claimed, true, 'an identical reply in a later turn must remain claimable');
+  } finally {
+    await fsp.rm(tmp, { recursive: true, force: true });
   }
 });
 

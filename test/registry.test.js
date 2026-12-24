@@ -24,21 +24,23 @@ const FILE_PLATFORMS = [
   'doubao',
   'workbuddy',
   'trae',
+  'copilot',
 ];
-const CAPABILITY_KEYS = ['search', 'context', 'backup', 'spawn', 'watch', 'open'];
+const CAPABILITY_KEYS = ['search', 'context', 'backup', 'spawn', 'watch', 'open', 'send'];
 const EXPECTED_CAPABILITIES = {
-  openclaw: { search: true, context: false, backup: true, spawn: true, watch: true, open: false },
-  codex: { search: true, context: true, backup: true, spawn: true, watch: true, open: true },
-  'claude-code': { search: true, context: true, backup: true, spawn: true, watch: true, open: true },
-  'claude-desktop': { search: true, context: true, backup: true, spawn: false, watch: true, open: true },
-  hermes: { search: true, context: false, backup: false, spawn: false, watch: true, open: false },
-  omp: { search: true, context: false, backup: true, spawn: true, watch: true, open: true },
-  dsh: { search: true, context: true, backup: true, spawn: true, watch: true, open: true },
-  gemini: { search: true, context: false, backup: true, spawn: false, watch: true, open: true },
-  cursor: { search: true, context: false, backup: true, spawn: false, watch: true, open: true },
-  doubao: { search: true, context: false, backup: true, spawn: false, watch: true, open: true },
-  workbuddy: { search: true, context: false, backup: true, spawn: false, watch: true, open: true },
-  trae: { search: true, context: false, backup: true, spawn: false, watch: true, open: true },
+  openclaw: { search: true, context: false, backup: true, spawn: true, watch: true, open: false, send: false },
+  codex: { search: true, context: true, backup: true, spawn: true, watch: true, open: true, send: true },
+  'claude-code': { search: true, context: true, backup: true, spawn: true, watch: true, open: true, send: true },
+  'claude-desktop': { search: true, context: true, backup: true, spawn: false, watch: true, open: true, send: false },
+  hermes: { search: true, context: false, backup: false, spawn: false, watch: true, open: false, send: false },
+  omp: { search: true, context: false, backup: true, spawn: true, watch: true, open: true, send: false },
+  dsh: { search: true, context: true, backup: true, spawn: true, watch: true, open: true, send: false },
+  gemini: { search: true, context: false, backup: true, spawn: false, watch: true, open: true, send: false },
+  cursor: { search: true, context: false, backup: true, spawn: false, watch: true, open: true, send: false },
+  doubao: { search: true, context: false, backup: true, spawn: false, watch: true, open: true, send: false },
+  workbuddy: { search: true, context: false, backup: true, spawn: false, watch: true, open: true, send: false },
+  trae: { search: true, context: false, backup: true, spawn: false, watch: true, open: true, send: false },
+  copilot: { search: true, context: false, backup: false, spawn: false, watch: true, open: false, send: false },
 };
 
 test('registry contains every platform with id, label and defaultDir', () => {

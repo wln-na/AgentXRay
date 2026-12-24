@@ -80,7 +80,7 @@ test('parseTraeSessionFile returns session meta + ordered messages from event st
   assert.ok(mine, 'fixture session 1 not listed');
   const { session, messages } = await trae.parseTraeSessionFile(mine.filePath);
   assert.equal(session.id, S1);
-  assert.equal(session.cwd, '/Users/linda/Projects/fixtures');
+  assert.equal(session.cwd, '/Users/example/Projects/fixtures');
   assert.equal(session.provider, 'trae');
   const roles = messages.map((m) => m.role);
   assert.deepEqual(roles, ['user', 'reasoning', 'toolCall', 'toolResult', 'assistant']);
