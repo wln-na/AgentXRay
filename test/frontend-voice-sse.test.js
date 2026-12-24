@@ -471,6 +471,8 @@ test('deduplicates repeated messages within one SSE batch and summarizes the bat
   const clock = installFakeTimers();
   const entries = new Map([[keyFor(['session', 'codex', 's1', 'agent-a', '']), makeDetail([])]]);
   const queryClient = makeQueryClient(entries);
+  const key = ['session', 'codex', 's1', 'agent-a', ''];
+  queryClient.getQueryData(key).messagePage = { total: 5, start: 5, end: 5 };
   const first = makeMessage('m3', '第一条');
   const second = makeMessage('m4', '第二条');
   const counts = [];
@@ -481,6 +483,7 @@ test('deduplicates repeated messages within one SSE batch and summarizes the bat
     runtime.mount(hook);
     eventSource.instances[0].emit('newMessages', { messages: [first, first, second] });
     clock.runAll();
+    assert.equal(queryClient.getQueryData(key).messagePage.loadedCount, 2);
     assert.deepEqual(counts, [2]);
     assert.deepEqual(
       globalThis.__sseVoiceCalls.map((call) => call.text),

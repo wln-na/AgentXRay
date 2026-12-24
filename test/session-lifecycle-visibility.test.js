@@ -24,3 +24,20 @@ test('deleted sessions are hidden from search and all export formats', async (t)
     assert.equal((await response.json()).code, 'session_deleted');
   }
 });
+
+test('OpenClaw legacy paths enforce the same agent and deletion checks as the main routes', async (t) => {
+  const server = await startServer();
+  t.after(() => server.stop());
+  const list = '/api/agents/fixture-agent/sessions';
+  const id = 'openclaw-context-fixture';
+  const detail = `${list}/${id}`;
+  const target = `/api/openclaw/sessions/${id}?agent=fixture-agent`;
+  assert.equal((await fetch(`${server.base}${detail}?agent=other`)).status, 400);
+  await sendJson(server.base, 'DELETE', target, {});
+  for (const url of [detail, `${detail}/messages`, target]) {
+    assert.equal((await fetch(server.base + url)).status, 410, url);
+  }
+  await sendJson(server.base, 'POST', `${detail}/open`, { action: 'locate' }, 410);
+  assert.deepEqual(await (await fetch(server.base + list)).json(), []);
+  assert.deepEqual((await (await fetch(`${server.base}${list}?limit=20`)).json()).sessions, []);
+});

@@ -200,3 +200,16 @@ describe('GET /api/:platform/sessions query validation', () => {
     assert.deepEqual(body.filters.statuses, { working: 0, needs_follow_up: 0, done: 0, idle: 0, total: 0 });
   });
 });
+
+it('returns every visible row to unpaged clients even above the default page size', async (t) => {
+  const rows = Array.from({ length: 205 }, (_, i) => ({ ...platformSessions[0], id: `legacy-${i}` }));
+  t.mock.method(PLATFORMS[platformId], 'list', async () => rows);
+  const list = await query(`/api/${platformId}/sessions`);
+  assert.deepEqual(
+    list.map((row) => row.id),
+    rows.map((row) => row.id)
+  );
+  const filtered = await query(`/api/${platformId}/sessions?time_zone=UTC`);
+  assert.equal(filtered.page.total, 205);
+  assert.equal(filtered.sessions.length, 100);
+});
