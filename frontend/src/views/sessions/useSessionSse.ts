@@ -145,7 +145,7 @@ export function useSessionSse(onNewMessages: (count: number) => void): SseStatus
                 ...current.messagePage,
                 total: current.messagePage.total + uniqueFresh.length,
                 end: current.messagePage.end + uniqueFresh.length,
-                loadedCount: current.messagePage.loadedCount + uniqueFresh.length,
+                loadedCount: (current.messagePage.loadedCount ?? current.messages.length) + uniqueFresh.length,
               },
             }
           : current.messagePage

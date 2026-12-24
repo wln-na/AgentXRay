@@ -122,7 +122,7 @@ describe('GET /api/:platform/sessions filtering and pagination', () => {
       body.sessions.map((session) => session.id),
       ['s-3', 's-4']
     );
-    assert.deepEqual(body.page, { total: 4, limit: 2, start: 2, end: 4, hasMore: true, nextBefore: '2' });
+    assert.deepEqual(body.page, { total: 4, limit: 2, start: 2, end: 4, hasMoreBefore: true, nextBefore: '2' });
     assert.equal(body.filters.total, 4);
     assert.equal(body.filters.projectTotal, 4);
     assert.deepEqual(Object.keys(body).sort(), ['filters', 'page', 'sessions']);
@@ -131,7 +131,7 @@ describe('GET /api/:platform/sessions filtering and pagination', () => {
       next.sessions.map((session) => session.id),
       ['s-1', 's-2']
     );
-    assert.deepEqual(next.page, { total: 4, limit: 2, start: 0, end: 2, hasMore: false, nextBefore: null });
+    assert.deepEqual(next.page, { total: 4, limit: 2, start: 0, end: 2, hasMoreBefore: false, nextBefore: null });
   });
 
   it('filters before pagination and facets cover the correct project/period scope', async () => {
@@ -142,7 +142,7 @@ describe('GET /api/:platform/sessions filtering and pagination', () => {
       body.sessions.map((session) => session.id),
       ['s-1']
     );
-    assert.deepEqual(body.page, { total: 1, limit: 1, start: 0, end: 1, hasMore: false, nextBefore: null });
+    assert.deepEqual(body.page, { total: 1, limit: 1, start: 0, end: 1, hasMoreBefore: false, nextBefore: null });
     assert.equal(body.filters.total, 4);
     assert.equal(body.filters.projectTotal, 2);
     assert.deepEqual(body.filters.years, ['2026']);
@@ -192,7 +192,7 @@ describe('GET /api/:platform/sessions query validation', () => {
   it('returns an empty page and zero scoped counts for a valid query with no matches', async () => {
     const body = await query(`/api/${platformId}/sessions?project=cwd%3A%2Fmissing&q=never`);
     assert.deepEqual(body.sessions, []);
-    assert.deepEqual(body.page, { total: 0, limit: 100, start: 0, end: 0, hasMore: false, nextBefore: null });
+    assert.deepEqual(body.page, { total: 0, limit: 100, start: 0, end: 0, hasMoreBefore: false, nextBefore: null });
     assert.equal(body.filters.total, 4);
     assert.equal(body.filters.projectTotal, 0);
     assert.deepEqual(body.filters.years, []);

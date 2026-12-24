@@ -102,7 +102,7 @@ test('deleted sessions leave session and Attention default queries', async (t) =
   );
   t.after(() => srv.stop());
 
-  const beforeSessions = await getJson(srv.base, '/api/codex/sessions');
+  const beforeSessions = await getJson(srv.base, '/api/codex/sessions?limit=100');
   assert.equal(
     beforeSessions.sessions.some((session) => session.id === sessionId),
     true
@@ -122,7 +122,7 @@ test('deleted sessions leave session and Attention default queries', async (t) =
   });
   assert.equal(response.status, 200);
 
-  const afterSessions = await getJson(srv.base, '/api/codex/sessions');
+  const afterSessions = await getJson(srv.base, '/api/codex/sessions?limit=100');
   assert.equal(
     afterSessions.sessions.some((session) => session.id === sessionId),
     false
@@ -200,7 +200,7 @@ test('archived sessions leave the default Attention query', async (t) => {
     assert.match(row.rollout_path, /archived_sessions/);
   }
 
-  const archivedSession = await getJson(srv.base, '/api/codex/sessions');
+  const archivedSession = await getJson(srv.base, '/api/codex/sessions?limit=100');
   assert.equal(archivedSession.sessions.find((session) => session.id === sessionId).archived, true);
 
   const afterAttention = await getJson(srv.base, '/api/attention');

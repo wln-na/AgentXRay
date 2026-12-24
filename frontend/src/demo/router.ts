@@ -219,7 +219,7 @@ export function demoJson<T>(url: string, init?: RequestInit): Promise<T> {
           limit,
           start,
           end,
-          hasMore: start > 0,
+          hasMoreBefore: start > 0,
           nextBefore: start > 0 ? String(start) : null,
         },
         filters: filtered.filters,

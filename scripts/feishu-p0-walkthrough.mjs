@@ -181,7 +181,7 @@ await check('B 续聊用户', '群内普通文本直接送达 Agent（闭环冒�
 roleB.setBusy(true);
 await check('B 续聊用户', '会话忙时指令进入队列，/queue 卡片显示脱敏 preview 且无明文/密钥（D4）', async () => {
   await roleB.bridge.receive(
-    roleB.event('b2', '继续排查 password=hunter2 以及 /Users/linda/dev 下的回归问题，然后把结果同步到文档里', {
+    roleB.event('b2', '继续排查 password=fixture-secret 以及 /Users/example/dev 下的回归问题，然后把结果同步到文档里', {
       chatType: 'group',
       chatId: 'oc_mobile',
     })

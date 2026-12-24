@@ -147,7 +147,7 @@ test('Claude session list API counts mirrors once and opens the same current cop
   const list = await getJson(server.base, `/api/claude-code/sessions?limit=1&ids=${ids}`);
   assert.equal(list.sessions.length, 1);
   assert.equal(list.page.total, 1);
-  assert.equal(list.page.hasMore, false);
+  assert.equal(list.page.hasMoreBefore, false);
   const detail = await getJson(server.base, '/api/claude-code/sessions/mirrored-session/full');
   assert.equal(detail.messages.at(-1).content[0].text, 'Current answer');
 });

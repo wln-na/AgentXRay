@@ -27,6 +27,7 @@ const config = require(path.join(ROOT, 'lib', 'config'));
 const codex = require(path.join(ROOT, 'lib', 'platforms', 'codex'));
 const sessionTasks = require(path.join(ROOT, 'lib', 'session-tasks'));
 const sessionPagination = require(path.join(ROOT, 'lib', 'session-pagination'));
+const fsUtils = require(path.join(ROOT, 'lib', 'fs-utils'));
 
 function sessionTaskPayload(messages, filePath) {
   return {
@@ -825,6 +826,46 @@ test('assertSafePath rejects a symlink that escapes allowedRoot', async () => {
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test('sanitizeAgentName rejects dot path segments', () => {
+  assert.equal(config.sanitizeAgentName('.'), null);
+  assert.equal(config.sanitizeAgentName('..'), null);
+});
+
+test('JSONL readers reject files outside the configured read roots', async () => {
+  await assert.rejects(async () => {
+    for await (const _record of fsUtils.iterateJsonlLines(path.join(ROOT, 'package.json'))) {
+      // unreachable
+    }
+  }, /escapes the configured read roots/);
+});
+
+test('JSONL readers reject symlinks that escape the configured read roots', async () => {
+  const link = path.join(config.HOME, `.agentxray-fs-link-${process.pid}-${Date.now()}`);
+  fs.symlinkSync(path.join(ROOT, 'package.json'), link);
+  try {
+    await assert.rejects(async () => {
+      for await (const _record of fsUtils.iterateJsonlLines(link)) {
+        // unreachable
+      }
+    }, /escapes the configured read roots/);
+  } finally {
+    fs.rmSync(link, { force: true });
+  }
+});
+
+test('JSONL readers accept files inside the configured read root', async () => {
+  const inside = fs.mkdtempSync(path.join(config.HOME, '.agentxray-fs-test-'));
+  const filePath = path.join(inside, 'session.jsonl');
+  fs.writeFileSync(filePath, '{"ok":true}\n');
+  try {
+    for await (const record of fsUtils.iterateJsonlLines(filePath)) {
+      assert.deepEqual(record, { ok: true });
+    }
+  } finally {
+    fs.rmSync(inside, { recursive: true, force: true });
   }
 });
 

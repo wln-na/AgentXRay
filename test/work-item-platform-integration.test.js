@@ -43,8 +43,8 @@ test('Codex and Claude Code fixtures honor lifecycle send eligibility and preser
   const claudeRestore = await sendJson(srv.base, 'POST', `/api/claude-code/sessions/${CLAUDE_ID}/restore`, {});
   assert.equal(claudeRestore.session.lifecycle, 'active');
 
-  const activeCodex = await getJson(srv.base, '/api/codex/sessions');
-  const activeClaude = await getJson(srv.base, '/api/claude-code/sessions');
+  const activeCodex = await getJson(srv.base, '/api/codex/sessions?limit=100');
+  const activeClaude = await getJson(srv.base, '/api/claude-code/sessions?limit=100');
   assert.equal(
     activeCodex.sessions.some((session) => session.id === CODEX_ID),
     true

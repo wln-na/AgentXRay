@@ -488,7 +488,7 @@ test.describe('Todo rendering and section transitions', () => {
     assert.match(content(detail), /需要你/);
     assert.doesNotMatch(
       content(detail),
-      /waiting_user|低置信度分析|高置信度|优先级|Claude Code|codex|susan-private|\/Users\/linda\/private\/project/
+      /waiting_user|低置信度分析|高置信度|优先级|Claude Code|codex|susan-private|\/Users\/example\/private\/project/
     );
     assert.ok(nodes(detail).some((node) => node.props['data-testid'] === 'attention-evidence'));
     assert.ok(nodes(detail).some((node) => node.props['data-testid'] === 'attention-start-intervention'));

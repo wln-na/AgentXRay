@@ -50,7 +50,7 @@ async function loadAllSessionPages(
       before: before || undefined,
     });
     sessions.push(...response.sessions);
-    if (!response.page.hasMore || !response.page.nextBefore || response.sessions.length === 0) break;
+    if (!response.page.hasMoreBefore || !response.page.nextBefore || response.sessions.length === 0) break;
     before = response.page.nextBefore;
   }
   return sessions;
