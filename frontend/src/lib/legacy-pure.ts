@@ -4,6 +4,15 @@
 // and as module.exports for the node tests.
 
 export {
+  BLOCKED,
+  isChineseText,
+  PREFERRED_EN,
+  PREFERRED_ZH,
+  pickBrowserVoice,
+  pitchToMultiplier,
+  rateToMultiplier,
+} from './browserVoice';
+export {
   commonVersionLines,
   condenseContextDiff,
   contextTextSignature,
@@ -11,7 +20,9 @@ export {
   foldContextVersions,
   normalizeContextText,
 } from './contextVersions';
+export { pageUntilAnchor } from './jumpPaging';
 export { escapeHtml, renderMarkdown, renderMarkdownHtml } from './markdown';
+export { mergeSessionDetailPages, messageMergeKey } from './mergeDetail';
 export {
   buildTraceTurns,
   clusterPrefillContent,

@@ -9,6 +9,7 @@ import type { ChildAgentSummary, Platform, SessionDetail } from '@/api/types';
 import { PLATFORM_CAPABILITIES } from '@/api/types';
 import { dirForPlatform, useAppStore, useSessionViewSelectors } from '@/store';
 import { mergeSessionDetailPages } from '@/views/sessions/queries';
+import { sessionQueryKey } from '@/views/sessions/sessionQueryKey';
 
 export type ChildPlatform = 'omp' | 'claude-code' | 'codex' | 'dsh';
 
@@ -46,7 +47,7 @@ export function useSessionDetailQuery(): UseQueryResult<SessionDetail> {
   const { platform, sessionId, agent, settings } = useSessionViewSelectors();
   const dir = dirForPlatform(settings, platform) || undefined;
   const queryClient = useQueryClient();
-  const queryKey = ['session', platform, sessionId] as const;
+  const queryKey = sessionQueryKey(platform, sessionId, agent, dir);
   return useQuery({
     queryKey,
     enabled: !!sessionId && (platform !== 'openclaw' || !!agent),
@@ -56,7 +57,7 @@ export function useSessionDetailQuery(): UseQueryResult<SessionDetail> {
         dir,
         limit: 60,
       });
-      return mergeSessionDetailPages(queryClient.getQueryData<SessionDetail>(queryKey), next);
+      return mergeSessionDetailPages(queryClient.getQueryData<SessionDetail>(queryKey), next, platform);
     },
   });
 }
@@ -73,7 +74,7 @@ export function useChildSessionQuery(): UseQueryResult<SessionDetail> {
     enabled: hasChildAgents(platform) && !!sessionId && !!child,
     queryFn: async () => {
       const next = await getSessionChild(platform as ChildPlatform, sessionId, child as string, dir, { limit: 60 });
-      return mergeSessionDetailPages(queryClient.getQueryData<SessionDetail>(queryKey), next);
+      return mergeSessionDetailPages(queryClient.getQueryData<SessionDetail>(queryKey), next, platform);
     },
   });
 }

@@ -512,6 +512,7 @@ test('dirsFromQuery maps frontend directory settings to platform IDs', () => {
     claudeCodeDir: '/custom/claude',
     workbuddyDir: '/custom/workbuddy',
     traeDir: '/custom/trae',
+    copilotDir: '/custom/copilot',
     invalidDir: '/ignored',
   });
   assert.deepEqual(dirs, {
@@ -519,6 +520,7 @@ test('dirsFromQuery maps frontend directory settings to platform IDs', () => {
     'claude-code': '/custom/claude',
     workbuddy: '/custom/workbuddy',
     trae: '/custom/trae',
+    copilot: '/custom/copilot',
   });
 });
 

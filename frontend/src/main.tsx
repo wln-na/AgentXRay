@@ -3,6 +3,8 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { Toaster } from '@/components/ui/sonner';
 import App from './App';
+import { AuthGate } from './components/AuthGate';
+import { DEMO } from './demo/flag';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -25,7 +27,13 @@ if (!root) throw new Error('Missing #root element');
 ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
-      <App />
+      {DEMO ? (
+        <App />
+      ) : (
+        <AuthGate>
+          <App />
+        </AuthGate>
+      )}
       <Toaster position="top-center" />
     </QueryClientProvider>
   </React.StrictMode>

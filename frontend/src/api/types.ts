@@ -4,6 +4,9 @@
 // has been retired; the React app is now the only consumer.)
 
 import platformCapabilities from '../../../lib/platforms/capabilities.json';
+import type { SessionListFilters } from '../../../lib/session-list-filter.mjs';
+
+export type { SessionListFilters };
 
 export type Platform =
   | 'openclaw'
@@ -17,7 +20,8 @@ export type Platform =
   | 'cursor'
   | 'doubao'
   | 'workbuddy'
-  | 'trae';
+  | 'trae'
+  | 'copilot';
 
 export type PlatformCapability = 'search' | 'context' | 'backup' | 'spawn' | 'watch';
 
@@ -38,6 +42,7 @@ export const PLATFORMS: Platform[] = [
   'doubao',
   'workbuddy',
   'trae',
+  'copilot',
 ];
 
 export const PLATFORM_LABELS: Record<Platform, string> = {
@@ -53,6 +58,7 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
   doubao: 'Doubao',
   workbuddy: 'WorkBuddy',
   trae: 'Trae CN',
+  copilot: 'GitHub Copilot',
 };
 
 // ---------- Sessions ----------
@@ -100,6 +106,8 @@ export interface SessionSummary {
   childCount?: number;
   agentRole?: string | null;
   agentNickname?: string | null;
+  /** 本地任务分析缓存（只读）：用于在卡片上显示会话目的与未完成任务数。 */
+  taskSummary?: SessionTaskSummary | null;
   [key: string]: unknown;
 }
 
@@ -163,10 +171,11 @@ export interface SessionMessage {
   provider: string | null;
   toolCallId: string | null;
   toolName: string | null;
-  details: Record<string, unknown> | null;
+  details: Record<string, unknown> | string | null;
   isError: boolean;
   /** Machine-injected context that must not start a new user turn. */
   injected?: boolean;
+  compactionPhase?: 'start' | 'complete';
   /** Codex response-item turn identifier, when the source log provides one. */
   turnId?: string | null;
   /** some platforms attach reasoning text directly on the assistant record */
@@ -295,6 +304,7 @@ export interface SessionFull extends Omit<SessionDetail, 'messagePage'> {
 export interface SessionsPage {
   sessions: SessionSummary[];
   page: ListPage;
+  filters?: SessionListFilters;
 }
 
 export interface ListPage {
@@ -335,6 +345,13 @@ export interface SessionTaskRecord {
   statusMessageId: string | null;
   unitIds?: string[];
   evidenceMessageIds?: string[];
+  reason?: string | null;
+}
+
+export interface SessionTaskAnalysisLlm {
+  backend?: string | null;
+  profile?: string | null;
+  model?: string | null;
 }
 
 export interface SessionTaskAnalysis {
@@ -343,9 +360,393 @@ export interface SessionTaskAnalysis {
   sessionId: string;
   generatedAt: string;
   source: 'llm' | 'inferred' | 'unavailable';
+  /** `llm` = 由模型分析得出；`heuristic` = 仅按用户输入 + 时间间隔本地切分；`none` = 无可用消息。 */
+  method?: 'llm' | 'heuristic' | 'none';
+  /** 产生本次分析结果的后端信息（仅 method === 'llm' 时有值）。 */
+  llm?: SessionTaskAnalysisLlm | null;
   tasks: SessionTaskRecord[];
   llmError?: string | null;
   classificationPending?: boolean;
+}
+
+/** GET /api/tasks/index — read-only cross-session task triage from the cache. */
+export interface SessionTaskSummary {
+  platform: Platform;
+  sessionId: string;
+  analyzed: boolean;
+  /** false when the cache only holds low-confidence inferred buckets. */
+  trustworthy: boolean;
+  method?: string | null;
+  source?: string | null;
+  llmModel?: string | null;
+  generatedAt?: string | null;
+  purpose?: string | null;
+  purposeDetail?: string | null;
+  total: number;
+  unfinished: number;
+  unfinishedTasks: SessionTaskUnfinished[];
+  /** Joined from the platform adapter; null when the session is no longer listed. */
+  title?: string | null;
+  cwd?: string | null;
+  lastActivity?: string | null;
+  userCount?: number;
+  assistantCount?: number;
+  toolCallCount?: number;
+  model?: string | null;
+  archived?: boolean;
+  agent?: string | null;
+  lastRole?: 'user' | 'assistant' | null;
+  lastTurnOutcome?: 'delivered' | 'interrupted' | 'empty' | null;
+}
+
+export interface SessionTaskUnfinished {
+  key: string;
+  title: string;
+  summary?: string | null;
+  reason?: string | null;
+  status: 'pending' | 'in_progress';
+  source?: string | null;
+  confidence?: 'high' | 'medium' | 'low';
+  statusMessageId?: string | null;
+  unitIds?: string[];
+  evidenceMessageIds?: string[];
+}
+
+export interface SessionTasksIndex {
+  generatedAt: string;
+  sessions: SessionTaskSummary[];
+}
+
+export type AttentionKind = 'needs_follow_up' | 'unfinished_task' | 'blocked' | 'attention_conflict';
+export type AttentionPriority = 'critical' | 'high' | 'medium' | 'low';
+export type AttentionConfidence = 'high' | 'medium' | 'low';
+
+export interface AttentionEvidence {
+  type: string;
+  label: string;
+  value: string | null;
+  message_id: string | null;
+  source: string;
+  inferred: boolean;
+}
+
+export interface AttentionSessionRef {
+  platform: string;
+  session_id: string;
+  agent?: string | null;
+  title: string | null;
+  cwd: string | null;
+  project_path: string | null;
+  lifecycle?: WorkItemLifecycle;
+  operable?: boolean;
+  archived?: boolean;
+  evidence: AttentionEvidence[];
+}
+
+export interface AttentionItem {
+  attention_id: string;
+  kind: AttentionKind;
+  priority: AttentionPriority;
+  priority_score: number;
+  priority_reasons: string[];
+  title: string;
+  reason: string;
+  status: 'open';
+  platform: string;
+  session_refs: AttentionSessionRef[];
+  project_path: string | null;
+  cwd: string | null;
+  last_activity: string | null;
+  recommended_action: string;
+  evidence: AttentionEvidence[];
+  confidence: AttentionConfidence;
+  inferred: boolean;
+  objective: string | null;
+  current_state: string;
+  completed: string[];
+  pending: string[];
+  blockers: string[];
+}
+
+export type WorkItemLifecycle = 'active' | 'archived' | 'deleted';
+export type WorkItemProgress = 'running' | 'waiting_user' | 'blocked' | 'completed';
+
+export interface WorkItemTaskAnalysis {
+  method?: string | null;
+  model?: string | null;
+  purpose?: string | null;
+  purpose_detail?: string | null;
+  total: number;
+  unfinished: number;
+  completed: number;
+  trustworthy: boolean;
+  generated_at?: string | null;
+}
+
+export interface WorkItem extends AttentionItem {
+  work_item_id: string;
+  lifecycle: WorkItemLifecycle;
+  progress: WorkItemProgress;
+  task_refs: Array<Record<string, unknown>>;
+  task_analysis?: WorkItemTaskAnalysis | null;
+  operable: boolean;
+  unavailable_reason: string | null;
+  source_work_item_ids?: string[];
+  confirmed?: boolean;
+  work_item_lifecycle?: WorkItemLifecycle;
+  work_item_progress?: WorkItemProgress;
+}
+
+export interface WorkItemsResponse {
+  generated_at: string;
+  snapshot_version: string;
+  items: WorkItem[];
+}
+
+export interface WorkItemMutationResponse {
+  confirmed_at: string | null;
+  snapshot_version: string;
+  items: WorkItem[];
+}
+export type WorkItemDecisionStatus =
+  | 'awaiting_approval'
+  | 'auto_sent'
+  | 'approved_sent'
+  | 'completed'
+  | 'turn_completed'
+  | 'failed'
+  | 'delivery_unknown'
+  | 'expired';
+
+export interface WorkItemDecisionRecord {
+  decision_id: string;
+  decision_key: string;
+  work_item_id: string;
+  work_item_snapshot_version: string;
+  target: Record<string, unknown>;
+  target_fingerprint: string;
+  snapshot_version: string;
+  decision: Record<string, unknown> & { final_prompt?: string; decision_type?: string; risk_level?: string };
+  policy: Record<string, unknown>;
+  approval_id: string | null;
+  status: WorkItemDecisionStatus;
+  auto_advance_depth: number;
+  trigger_event_id: string | null;
+  created_at: string;
+  updated_at: string;
+  approval?: {
+    handoff_id: string;
+    status: string;
+    expires_at: string;
+    error: string | null;
+    approval_reasons: string[];
+    message: string;
+  } | null;
+}
+
+export type WorkItemTurnEventStatus = 'pending' | 'completed' | 'failed' | 'stopped';
+
+export interface WorkItemTurnEventRecord {
+  event_id: string;
+  type: 'turn_completed';
+  handoff_id: string;
+  decision_id: string | null;
+  work_item_id: string;
+  evidence: Record<string, unknown>;
+  status: WorkItemTurnEventStatus;
+  attempts: number;
+  last_error: string | null;
+  next_attempt_at: string | null;
+  result: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkItemHistoryPage {
+  limit: number;
+  decision_offset: number;
+  turn_event_offset: number;
+  decision_total: number;
+  turn_event_total: number;
+  has_more_decisions: boolean;
+  has_more_turn_events: boolean;
+}
+
+export interface WorkItemQuietHours {
+  enabled: boolean;
+  start: string;
+  end: string;
+  timezone: string;
+}
+
+export interface WorkItemNotificationSettings {
+  enabled: boolean;
+  quiet_hours: WorkItemQuietHours;
+  muted_work_item_ids: string[];
+}
+
+export interface WorkItemNotificationSettingsResponse {
+  settings: WorkItemNotificationSettings;
+}
+
+export interface WorkItemHistoryResponse {
+  generated_at: string;
+  work_item_id: string;
+  decisions: WorkItemDecisionRecord[];
+  turn_events: WorkItemTurnEventRecord[];
+  page: WorkItemHistoryPage;
+}
+
+export interface SessionMemoryCandidate {
+  id: string;
+  title: string;
+  content: string;
+  evidence: { message_id: string; turn_id: string | null; role: string; quote: string }[];
+}
+
+export interface SessionMemoryPreview {
+  preview_id: string;
+  source_revision: string;
+  memory_root: string;
+  expires_at: string;
+  already_saved: boolean;
+  coverage: { total_messages: number; included_messages: number; partial: boolean };
+  candidates: SessionMemoryCandidate[];
+}
+
+export interface SessionMemoryArchiveInput {
+  preview_id: string;
+  confirmed: boolean;
+  session_finished: boolean;
+  candidates: Pick<SessionMemoryCandidate, 'id' | 'title' | 'content'>[];
+}
+
+export interface SessionMemoryArchiveResult {
+  session: SessionLifecycleRecord;
+  memory: { memory_root: string; notes: string[]; refs: string[]; result: 'stored' | 'reviewed_empty' };
+}
+
+export interface SessionLifecycleRecord {
+  platform: string;
+  agent?: string | null;
+  session_id: string;
+  lifecycle: 'active' | 'archived' | 'deleted';
+  unavailable_reason?: string | null;
+  updated_at?: string;
+}
+
+export interface AttentionResponse {
+  generated_at: string;
+  items: AttentionItem[];
+}
+
+export interface AttentionHandoff {
+  source: 'agentxray';
+  attention_id: string;
+  title: string;
+  reason: string;
+  status: 'open';
+  objective: string | null;
+  current_state: string;
+  completed: string[];
+  pending: string[];
+  blockers: string[];
+  recommended_action: string;
+  acceptance_criteria: string[];
+  session_refs: AttentionSessionRef[];
+  confidence: AttentionConfidence;
+}
+
+export interface AttentionTargetContext {
+  source: 'agentxray';
+  attention_id: string;
+  target: AttentionIntervention['target'];
+  title: string;
+  reason: string;
+  objective: string | null;
+  current_state: string;
+  completed: string[];
+  pending: string[];
+  blockers: string[];
+  recommended_action: string;
+  acceptance_criteria: string[];
+  session_refs: AttentionSessionRef[];
+  confidence: AttentionConfidence;
+  inferred: boolean;
+}
+
+export type AttentionInterventionStatus =
+  | 'created'
+  | 'sending'
+  | 'awaiting_agent'
+  | 'advanced'
+  | 'delivery_unknown'
+  | 'failed'
+  | 'expired';
+
+export interface AttentionIntervention {
+  source: 'agentxray';
+  schema_version: number;
+  acceptance_criteria: string[];
+  inferred: boolean;
+  phase_evidence?: { message_id?: string | null; timestamp?: string | null; source?: string };
+  handoff_id: string;
+  attention_id: string;
+  platform: string;
+  agent: string | null;
+  session_id: string;
+  title: string;
+  cwd: string | null;
+  project_path: string | null;
+  target: {
+    platform: string;
+    agent: string | null;
+    session_id: string;
+    title: string;
+    cwd: string | null;
+    project_path: string | null;
+    target_fingerprint: string;
+    snapshot: Record<string, unknown>;
+    activity: Record<string, unknown>;
+  };
+  target_fingerprint: string;
+  snapshot_version: string;
+  snapshot: Record<string, unknown>;
+  activity: Record<string, unknown>;
+  session_refs: AttentionSessionRef[];
+  reason: string;
+  objective: string | null;
+  current_state: string;
+  completed: string[];
+  pending: string[];
+  blockers: string[];
+  recommended_action: string;
+  confidence: AttentionConfidence;
+  expires_at: string;
+  user_request: string;
+  optimized_prompt: string;
+  idempotency_key: string;
+  status: AttentionInterventionStatus;
+  delivery: Record<string, unknown> | null;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PromptRewriteResponse {
+  rewrite: string;
+  rationale: string | null;
+  raw?: boolean;
+}
+
+/** POST /api/attention/prompt/optimize */
+export interface AttentionPromptOptimizeResponse {
+  rewrite: string;
+  rationale: string | null;
+  status: 'ready' | 'needs_clarification';
+  questions: string[];
+  context_used: boolean;
+  raw?: boolean;
 }
 
 /** POST /api/<platform>/sessions/:id/open — one-click locate/open a session. */

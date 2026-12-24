@@ -4,6 +4,7 @@
 // spawned sub-agent (overlap = parallelism). Clicking a bar opens the span
 // sidebar; clicking a purple bar loads that child agent's transcript.
 
+import { Activity, AlertTriangle, Bot, CheckCircle2, Clock3, Filter, Layers3, Search, Wrench } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { TraceSpan, TraceTurn } from '@/lib/pure';
 import {
@@ -33,6 +34,46 @@ const BAR_COLORS: Record<TraceSpan['kind'], string> = {
 // they are visually distinct from spans that produced a visible reply.
 const CHAT_PURE_REASONING_COLOR = '#58a6ff66';
 const CHAT_FINAL_REPLY_COLOR = '#1f6feb';
+
+type TraceFilter = 'all' | 'chat' | 'tool' | 'agent' | 'error';
+
+const TRACE_FILTERS: { value: TraceFilter; label: string }[] = [
+  { value: 'all', label: '全部' },
+  { value: 'chat', label: '模型' },
+  { value: 'tool', label: '工具' },
+  { value: 'agent', label: '子 Agent' },
+  { value: 'error', label: '错误' },
+];
+
+export function traceSpanMatches(span: TraceSpan, query: string, filter: TraceFilter): boolean {
+  const normalized = query.trim().toLowerCase();
+  const kindMatches =
+    filter === 'all' ||
+    (filter === 'chat' && span.kind === 'chat') ||
+    (filter === 'tool' && (span.kind === 'tool' || span.kind === 'tool-error')) ||
+    (filter === 'agent' && span.kind === 'agent') ||
+    (filter === 'error' && span.kind === 'tool-error');
+  if (!kindMatches) return false;
+  if (!normalized) return true;
+  return `${span.label} ${span.subject || ''} ${span.agentName || ''}`.toLowerCase().includes(normalized);
+}
+
+export function traceTurnMatches(turn: TraceTurn, query: string, filter: TraceFilter): boolean {
+  const spans = flattenSpans(turn.spans);
+  const categoryMatches = filter === 'all' || spans.some((span) => traceSpanMatches(span, '', filter));
+  if (!categoryMatches) return false;
+
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return true;
+
+  if (filter !== 'all') {
+    return spans.some((span) => traceSpanMatches(span, normalized, filter));
+  }
+
+  return (
+    turn.text.toLowerCase().includes(normalized) || spans.some((span) => traceSpanMatches(span, normalized, filter))
+  );
+}
 
 function spanBarColor(span: TraceSpan): string {
   if (span.kind === 'chat') {
@@ -270,13 +311,16 @@ function TurnCard({
   );
 
   return (
-    <div className="mb-3 overflow-hidden rounded-lg border border-border">
-      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 border-b border-border bg-[hsl(var(--panel-alt))] px-3 py-1.5 text-sm">
+    <section className="mb-2 overflow-hidden rounded-md border border-border/70 bg-card/50 shadow-soft-sm">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-border/70 bg-muted/35 px-3 py-2 text-sm">
+        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <Activity aria-hidden="true" className="h-3 w-3" />
+        </span>
         <span className="shrink-0 font-mono text-xs text-muted-foreground">
           {new Date(turn.start).toLocaleTimeString()}
         </span>
-        <span className="min-w-0 flex-1 truncate" title={turn.text}>
-          👤 {turn.text}
+        <span className="min-w-0 flex-1 truncate font-medium text-foreground" title={turn.text}>
+          {turn.text}
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
           {stats.thinking > 0 && (
@@ -284,7 +328,8 @@ function TurnCard({
               className="rounded-full border border-[#58a6ff]/30 bg-[#58a6ff]/10 px-1.5 py-0.5 font-mono text-[0.65rem] text-[#58a6ff]"
               title="模型推理阶段"
             >
-              🤔 {stats.thinking}
+              <Bot aria-hidden="true" className="mr-1 inline h-3 w-3" />
+              {stats.thinking}
             </span>
           )}
           {stats.tools > 0 && (
@@ -292,7 +337,8 @@ function TurnCard({
               className="rounded-full border border-[#3fb950]/30 bg-[#3fb950]/10 px-1.5 py-0.5 font-mono text-[0.65rem] text-[#3fb950]"
               title="工具调用次数"
             >
-              🔧 {stats.tools}
+              <Wrench aria-hidden="true" className="mr-1 inline h-3 w-3" />
+              {stats.tools}
             </span>
           )}
           {stats.errors > 0 && (
@@ -300,7 +346,8 @@ function TurnCard({
               className="rounded-full border border-[#f85149]/30 bg-[#f85149]/10 px-1.5 py-0.5 font-mono text-[0.65rem] text-[#f85149]"
               title="工具报错次数"
             >
-              ❌ {stats.errors}
+              <AlertTriangle aria-hidden="true" className="mr-1 inline h-3 w-3" />
+              {stats.errors}
             </span>
           )}
           {stats.agents > 0 && (
@@ -308,7 +355,8 @@ function TurnCard({
               className="rounded-full border border-[#d2a8ff]/30 bg-[#d2a8ff]/10 px-1.5 py-0.5 font-mono text-[0.65rem] text-[#d2a8ff]"
               title="子 Agent 调用"
             >
-              🌳 {stats.agents}
+              <Layers3 aria-hidden="true" className="mr-1 inline h-3 w-3" />
+              {stats.agents}
             </span>
           )}
         </span>
@@ -316,7 +364,7 @@ function TurnCard({
           {formatDurationCompact(turn.end - turn.start)}
         </span>
       </div>
-      <div className="px-3 pb-2.5 pt-1.5">
+      <div className="px-3 pb-2.5 pt-2">
         {turn.spans.map((s, i) => {
           // Compute repeat info for root-level sibling spans
           const prev = i > 0 ? turn.spans[i - 1] : null;
@@ -345,7 +393,7 @@ function TurnCard({
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -359,6 +407,8 @@ export function TraceView() {
   const msgs = detail.data?.messages;
   const children = childrenQuery.data;
   const [activeSpan, setActiveSpan] = useState<TraceSpan | null>(null);
+  const [traceQuery, setTraceQuery] = useState('');
+  const [traceFilter, setTraceFilter] = useState<TraceFilter>('all');
 
   // Transcript swap (session/child change) invalidates the open span
   useEffect(() => setActiveSpan(null), [msgs]);
@@ -387,6 +437,22 @@ export function TraceView() {
     return analyzeHealth(chronological);
   }, [turns, msgOrder]);
 
+  const traceStats = useMemo(() => {
+    const spans = turns.flatMap((turn) => flattenSpans(turn.spans));
+    return {
+      duration: turns.reduce((total, turn) => total + Math.max(0, turn.end - turn.start), 0),
+      turns: turns.length,
+      calls: spans.filter((span) => span.kind === 'tool' || span.kind === 'tool-error').length,
+      errors: spans.filter((span) => span.kind === 'tool-error').length,
+      agents: spans.filter((span) => span.kind === 'agent').length,
+    };
+  }, [turns]);
+
+  const visibleTurns = useMemo(
+    () => turns.filter((turn) => traceTurnMatches(turn, traceQuery, traceFilter)),
+    [turns, traceQuery, traceFilter]
+  );
+
   if (detail.isLoading || (!viewingChildAgent && childrenQuery.isLoading)) {
     return <div className="py-8 text-center text-sm text-muted-foreground">Loading…</div>;
   }
@@ -399,8 +465,110 @@ export function TraceView() {
   }
 
   return (
-    <div className="py-3">
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+    <div className="space-y-3 py-3">
+      <div className="rounded-lg border border-border/70 bg-card shadow-soft-sm">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <Activity aria-hidden="true" className="h-4 w-4 text-primary" />
+            轨迹
+          </div>
+          <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2">
+            <div className="relative min-w-40 max-w-xs flex-1">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2 top-2 h-3.5 w-3.5 text-muted-foreground"
+              />
+              <input
+                aria-label="搜索轨迹"
+                value={traceQuery}
+                onChange={(event) => setTraceQuery(event.target.value)}
+                placeholder="搜索轨迹"
+                className="h-8 w-full rounded-md border border-input bg-background pl-7 pr-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            </div>
+            <Filter aria-hidden="true" className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
+          {TRACE_FILTERS.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              aria-pressed={traceFilter === item.value}
+              onClick={() => setTraceFilter(item.value)}
+              className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
+                traceFilter === item.value
+                  ? 'bg-primary/10 font-medium text-primary ring-1 ring-primary/20'
+                  : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+          <span className="ml-auto text-[11px] text-muted-foreground">
+            {visibleTurns.length}/{turns.length} 个对话单元
+          </span>
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-border/70 bg-card/70 px-3 py-2 shadow-soft-sm">
+        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1">
+            <Clock3 className="h-3.5 w-3.5" />
+            时长 <b className="font-medium text-foreground">{formatDurationCompact(traceStats.duration)}</b>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Activity className="h-3.5 w-3.5" />
+            轮次 <b className="font-medium text-foreground">{traceStats.turns}</b>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Wrench className="h-3.5 w-3.5" />
+            调用 <b className="font-medium text-foreground">{traceStats.calls}</b>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Layers3 className="h-3.5 w-3.5" />
+            子调用 <b className="font-medium text-foreground">{traceStats.agents}</b>
+          </span>
+          {traceStats.errors > 0 ? (
+            <span className="inline-flex items-center gap-1 text-destructive">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              错误 {traceStats.errors}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              无工具错误
+            </span>
+          )}
+          <span className="ml-auto">{msgOrder === 'newest-first' ? '最新在上' : '最早在上'}</span>
+        </div>
+        <div
+          className="flex h-5 items-end gap-px overflow-hidden rounded bg-muted/70 px-1 py-1"
+          role="img"
+          aria-label="轨迹时间分布"
+        >
+          {turns.map((turn, index) => {
+            const maxDuration = Math.max(...turns.map((item) => item.end - item.start), 1);
+            const width = Math.max(3, ((turn.end - turn.start) / maxDuration) * 100);
+            const segment = health.segments.find((item) => item.start === turn.start) || health.segments[index];
+            return (
+              <span
+                key={`${turn.start}-${index}`}
+                title={`对话单元 ${index + 1} · ${formatDurationCompact(turn.end - turn.start)}`}
+                className="h-3 min-w-[3px] rounded-sm opacity-80"
+                style={{ width: `${width}%`, backgroundColor: healthColor(segment?.score ?? health.overall) }}
+              />
+            );
+          })}
+        </div>
+        <div className="mt-1 flex items-center justify-between text-[10px] text-muted-foreground">
+          <span>输入</span>
+          <span>模型 / 工具时间分布</span>
+          <span>输出</span>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[11px] text-muted-foreground">
         {LEGEND.map((l) => (
           <span key={l.label}>
             <span
@@ -410,11 +578,7 @@ export function TraceView() {
             {l.label}
           </span>
         ))}
-        <span className="w-full sm:ml-auto sm:w-auto">
-          每轮独立时间轴 · 点击色条查看详情 ·
-          <span className="ml-1 text-[#58a6ff]">{msgOrder === 'newest-first' ? '最新在上' : '最早在上'}</span>
-          （点上方「改为最早/最新在上」切换）
-        </span>
+        <span className="ml-auto">点击事件条查看详情</span>
       </div>
 
       {/* Health timeline: overall score badge + per-turn color bar.
@@ -488,14 +652,20 @@ export function TraceView() {
         />
       </div>
 
-      {turns.map((turn, i) => (
-        <TurnCard
-          key={`${turn.start}-${i}`}
-          turn={turn}
-          onSpanClick={setActiveSpan}
-          onAgentClick={setViewingChildAgent}
-        />
-      ))}
+      {visibleTurns.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
+          没有匹配的轨迹记录。可以清空搜索或切换筛选条件。
+        </div>
+      ) : (
+        visibleTurns.map((turn, i) => (
+          <TurnCard
+            key={`${turn.start}-${i}`}
+            turn={turn}
+            onSpanClick={setActiveSpan}
+            onAgentClick={setViewingChildAgent}
+          />
+        ))
+      )}
       {activeSpan && <SpanSidebar span={activeSpan} msgs={msgs ?? []} onClose={() => setActiveSpan(null)} />}
     </div>
   );

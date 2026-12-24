@@ -14,6 +14,9 @@ const {
   DOUBAO_DIR,
   WORKBUDDY_DIR,
   TRAE_DIR,
+  WORK_ITEM_DECISION_STATE_FILE,
+  INTERVENTION_STATE_FILE,
+  WORK_ITEM_NOTIFICATION_SETTINGS_FILE,
 } = require('./lib/config');
 const { PLATFORMS } = require('./lib/platforms');
 const {
@@ -36,12 +39,25 @@ const mountUsageRoutes = require('./lib/routes/usage');
 const mountLlmRoutes = require('./lib/routes/llm');
 const mountContextRoutes = require('./lib/routes/context');
 const mountEvalRoutes = require('./lib/routes/evals');
+const mountVoiceRoutes = require('./lib/routes/voice');
+const mountAttentionRoutes = require('./lib/routes/attention');
+const mountWorkItemRoutes = require('./lib/routes/work-items');
+const mountFederationRoutes = require('./lib/routes/federation');
+const { InterventionStore } = require('./lib/attention-intervention');
+const { DecisionRecordStore } = require('./lib/decision-record-store');
+const { WorkItemEventBus } = require('./lib/work-item-event-bus');
+const { WorkItemNotificationSettingsStore } = require('./lib/work-item-notification-settings');
+const { authConfig, mountAuth } = require('./lib/auth');
+const { createSessionComposeService } = require('./lib/session-compose');
+const { startFeishu } = require('./lib/feishu-channel');
+const mountFeishuRoutes = require('./lib/routes/feishu');
 
 const app = express();
 const PORT = process.env.PORT || 3800;
-// Bind to localhost by default: the dashboard exposes full AI session
-// history (and ?dir= reads) with zero auth — opt into LAN via HOST=0.0.0.0
+// HTTPS terminates at a local proxy, never on a public HTTP listener.
 const HOST = process.env.HOST || '127.0.0.1';
+const AUTH_CONFIG = authConfig(process.env);
+delete process.env.AXR_AUTH_PASSWORD;
 const DIST_DIR = path.join(__dirname, 'frontend', 'dist');
 // Vite emits content-hashed filenames under assets/; everything else in dist
 // (index.html, favicons) has a stable name and must be revalidated.
@@ -88,6 +104,8 @@ app.use(compressionMiddleware());
 // API responses may be stored but must revalidate: Express' default weak ETag
 // then answers repeat requests with 304 instead of a full body.
 app.use(cachePolicy());
+mountAuth(app, AUTH_CONFIG);
+app.use(express.json({ limit: '256kb' }));
 
 // Frontend staleness detection: the SPA polls this and prompts a reload
 // when the serving process (and thus possibly the code) has changed.
@@ -122,17 +140,20 @@ if (HAS_DIST) {
     })
   );
 }
-app.use(express.json({ limit: '256kb' }));
-
 // Route modules (lib/routes/*): business logic lives in lib/, routes keep
 // only parameter validation and response shaping. Order matters only where
 // paths overlap: the export route (/api/:platform/sessions/:id/export) is
 // more specific than the generic session detail route, so it mounts first.
+const federationRoutes = mountFederationRoutes(app);
 mountInsightsRoutes(app);
 mountPromptRoutes(app);
 mountSearchRoutes(app);
 mountExportRoutes(app);
-mountSessionRoutes(app);
+const workItemEventBus = new WorkItemEventBus();
+const sessionComposeService = createSessionComposeService();
+let feishu;
+mountFeishuRoutes(app, () => feishu);
+mountSessionRoutes(app, { eventBus: workItemEventBus, sessionComposeService });
 mountLibraryRoutes(app);
 mountBackupRoutes(app);
 mountWatchRoutes(app);
@@ -141,6 +162,23 @@ mountUsageRoutes(app);
 mountLlmRoutes(app);
 mountContextRoutes(app);
 mountEvalRoutes(app);
+mountVoiceRoutes(app);
+const interventionStore = new InterventionStore({ filePath: INTERVENTION_STATE_FILE });
+const decisionStore = new DecisionRecordStore({ filePath: WORK_ITEM_DECISION_STATE_FILE });
+const notificationSettingsStore = new WorkItemNotificationSettingsStore({
+  filePath: WORK_ITEM_NOTIFICATION_SETTINGS_FILE,
+});
+mountAttentionRoutes(app, { store: interventionStore });
+const workItemRoutes = mountWorkItemRoutes(app, {
+  eventBus: workItemEventBus,
+  interventionStore,
+  decisionStore,
+  notificationSettingsStore,
+  enableTurnWatcher: process.env.AXR_TURN_WATCH !== '0',
+  turnWatcherIntervalMs:
+    Number(process.env.AXR_TURN_WATCH_RECONCILE_MS || process.env.AXR_TURN_WATCH_INTERVAL_MS) || undefined,
+  maxAutoTurns: Number(process.env.AXR_AUTO_ADVANCE_MAX_TURNS) || undefined,
+});
 
 // API 404s must stay JSON. Without this branch the SPA fallback would return
 // index.html with status 200, and callers would fail while parsing HTML as JSON.
@@ -164,6 +202,11 @@ app.get('*', spaRateLimit, (_req, res) => {
 });
 
 const server = app.listen(PORT, HOST, () => {
+  try {
+    if (process.env.AXR_FEISHU !== '0') feishu = startFeishu(sessionComposeService);
+  } catch {
+    console.warn('[Feishu] 配置不可用，已停用飞书通知。');
+  }
   console.log(`AgentXRay listening on http://${HOST}:${PORT}`);
   console.log(`  OpenClaw:    ${DATA_DIR}`);
   console.log(`  Codex:       ${CODEX_DIR}`);
@@ -181,5 +224,15 @@ const server = app.listen(PORT, HOST, () => {
 // SIGTERM/SIGINT stop accepting connections, let in-flight responses finish for
 // up to 3 s, then exit. Never process.exit while a response is still writing.
 const shutdown = installGracefulShutdown(server);
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => {
+  feishu?.stop();
+  workItemRoutes.stop();
+  federationRoutes.close().catch(() => {});
+  shutdown('SIGTERM');
+});
+process.on('SIGINT', () => {
+  feishu?.stop();
+  workItemRoutes.stop();
+  federationRoutes.close().catch(() => {});
+  shutdown('SIGINT');
+});

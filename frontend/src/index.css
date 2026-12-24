@@ -15,7 +15,7 @@
 @layer base {
   :root {
     /* ---- Light theme ---- */
-    --background: 220 24% 98%;
+    --background: 220 33% 96.5%;
     --foreground: 224 30% 14%;
 
     --card: 0 0% 100%;
@@ -25,7 +25,7 @@
     --popover-foreground: 224 30% 14%;
 
     /* Calm indigo — modern SaaS accent */
-    --primary: 234 89% 60%;
+    --primary: 242 69% 60%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 220 18% 95%;
@@ -34,7 +34,7 @@
     --muted: 220 18% 95%;
     --muted-foreground: 220 10% 46%;
 
-    --accent: 234 90% 96%;
+    --accent: 246 48% 96%;
     --accent-foreground: 234 60% 44%;
 
     --destructive: 0 74% 54%;
@@ -43,11 +43,11 @@
     --success: 152 56% 38%;
     --warning: 38 92% 48%;
 
-    --border: 220 16% 90%;
+    --border: 224 27% 92%;
     --input: 220 16% 88%;
-    --ring: 234 89% 60%;
+    --ring: 242 69% 60%;
 
-    --radius: 0.75rem;
+    --radius: 0.625rem;
 
     /* Surfaces */
     --panel: 0 0% 100%;
@@ -109,7 +109,7 @@
     --input: 224 18% 22%;
     --ring: 234 90% 68%;
 
-    --radius: 0.75rem;
+    --radius: 0.625rem;
 
     --panel: 225 26% 11%;
     --panel-alt: 226 28% 9%;
@@ -148,15 +148,7 @@
     font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-    /* Light: barely-there cool gradient to lift the flat background */
-    background:
-      radial-gradient(1200px 600px at 0% -10%, hsl(234 89% 97%) 0%, transparent 60%),
-      radial-gradient(1000px 500px at 100% 0%, hsl(152 56% 96%) 0%, transparent 55%), hsl(var(--background));
-  }
-  .dark body {
-    background:
-      radial-gradient(900px 500px at 10% -10%, hsl(234 89% 60% / 0.14), transparent 55%),
-      radial-gradient(800px 500px at 100% 110%, hsl(152 56% 36% / 0.1), transparent 55%), hsl(var(--background));
+    background: hsl(var(--background));
   }
   /* Refined scrollbars */
   * {
@@ -180,6 +172,61 @@
 }
 
 @layer utilities {
+  .auth-page {
+    display: grid;
+    min-height: 100%;
+    place-items: center;
+    padding: 1rem;
+    background: hsl(var(--background));
+  }
+  .auth-card {
+    display: grid;
+    width: min(100%, 25rem);
+    gap: 0.8rem;
+    padding: 1.5rem;
+    border: 1px solid hsl(var(--border));
+    border-radius: 1rem;
+    background: hsl(var(--card));
+    box-shadow: var(--shadow-lg);
+  }
+  .auth-card h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 650;
+  }
+  .auth-card p {
+    margin: 0;
+    color: hsl(var(--muted-foreground));
+    font-size: 0.875rem;
+  }
+  .auth-card input {
+    min-height: 2.75rem;
+    border: 1px solid hsl(var(--input));
+    border-radius: 0.6rem;
+    padding: 0 0.75rem;
+    background: hsl(var(--background));
+  }
+  .auth-card button {
+    min-height: 2.75rem;
+    border-radius: 0.6rem;
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+    font-weight: 600;
+  }
+  .auth-card button:disabled {
+    opacity: 0.6;
+  }
+  .auth-error {
+    color: hsl(var(--destructive));
+    font-size: 0.8rem;
+  }
+  .auth-loading {
+    display: grid;
+    min-height: 100%;
+    place-items: center;
+    padding: 1rem;
+    color: hsl(var(--muted-foreground));
+  }
   /* Dialogs are fixed-position and vertically centered, so anything taller
      than the viewport gets clipped on BOTH ends and cannot be scrolled to.
      Cap the height and let the content scroll instead. 100dvh keeps mobile
@@ -213,6 +260,186 @@
  * with var() colours, and the soft fill is a hand-tuned token anyway).
  */
 @layer components {
+  /* Shared application chrome: the Figma prototype uses one visual language
+     for navigation, filters, cards and detail surfaces across every view. */
+  .app-topbar {
+    display: flex;
+    min-height: 3.45rem;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.75rem;
+    border-bottom: 1px solid hsl(var(--border) / 0.72);
+    padding: 0.5rem 1rem;
+  }
+
+  .app-brand {
+    min-width: max-content;
+  }
+
+  .app-platform {
+    width: min(10rem, 22vw);
+    flex: 0 1 10rem;
+  }
+
+  .app-session-search {
+    width: min(22rem, 38vw);
+    max-width: 22rem;
+    margin-left: auto;
+    flex: 1 1 18rem;
+  }
+
+  @media (max-width: 699px) {
+    .app-topbar {
+      min-height: 6.2rem;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      padding: 0.5rem 0.75rem;
+    }
+    .app-mobile-menu {
+      display: inline-flex;
+    }
+    .app-brand {
+      min-width: 1.25rem;
+    }
+    .app-brand span {
+      display: none;
+    }
+    .app-platform {
+      flex: 1 1 5rem;
+      width: auto;
+    }
+    .app-session-search {
+      order: 10;
+      width: 100%;
+      flex-basis: 100%;
+      max-width: none;
+      margin-left: 0;
+    }
+  }
+
+  .app-topbar {
+    background: hsl(var(--card) / 0.92);
+    box-shadow: 0 1px 0 hsl(var(--border) / 0.72);
+  }
+
+  .app-main {
+    background: hsl(var(--card));
+  }
+
+  .app-main-nav {
+    height: 3.1rem;
+    border-bottom: 1px solid hsl(var(--border));
+    background: hsl(var(--card));
+  }
+
+  .app-view-content {
+    background: hsl(var(--card));
+  }
+
+  .app-sidebar {
+    background: hsl(var(--panel-alt));
+    box-shadow: inset -1px 0 hsl(var(--border) / 0.72);
+  }
+
+  .app-page {
+    width: 100%;
+    max-width: 1440px;
+    margin-inline: auto;
+  }
+
+  .app-surface {
+    min-width: 0;
+    border: 1px solid hsl(var(--border));
+    border-radius: 0.625rem;
+    background: hsl(var(--card));
+    box-shadow: var(--shadow-sm);
+  }
+
+  .app-filter-panel {
+    min-width: 0;
+  }
+
+  .app-project-selector {
+    min-height: 3.85rem;
+    border: 1px solid hsl(var(--primary) / 0.2);
+    border-radius: 0.5rem;
+    background: hsl(var(--accent));
+    padding: 0.625rem;
+    transition:
+      border-color 160ms ease,
+      box-shadow 160ms ease,
+      background 160ms ease;
+  }
+
+  .app-project-selector:hover,
+  .app-project-selector:focus-visible {
+    border-color: hsl(var(--primary) / 0.48);
+    box-shadow: 0 0 0 3px hsl(var(--primary) / 0.1);
+    outline: none;
+  }
+
+  .app-project-menu {
+    max-width: 100%;
+    background: hsl(var(--popover));
+  }
+
+  .app-page-header {
+    min-width: 0;
+    background: hsl(var(--card));
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid hsl(var(--border));
+  }
+
+  .work-page-header {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  .work-page-title {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .work-page-icon {
+    display: inline-flex;
+    height: 2.4rem;
+    width: 2.4rem;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid hsl(var(--primary) / 0.18);
+    border-radius: 0.625rem;
+    background: hsl(var(--primary) / 0.08);
+    color: hsl(var(--primary));
+  }
+
+  .work-page-eyebrow {
+    display: block;
+    color: hsl(var(--muted-foreground));
+    font-size: 0.6875rem;
+    line-height: 1.25rem;
+  }
+
+  .work-page-toolbar {
+    min-width: 0;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid hsl(var(--border));
+    border-radius: 0.625rem;
+    background: hsl(var(--panel-alt));
+  }
+
+  .app-session-tabs {
+    border-bottom: 1px solid hsl(var(--border));
+    background: hsl(var(--card));
+  }
+
+  .app-page[hidden],
+  .app-view-content[hidden] {
+    display: none;
+  }
+
   [data-tone="work"] {
     --tone: var(--st-work);
     --tone-soft: var(--st-work-soft);

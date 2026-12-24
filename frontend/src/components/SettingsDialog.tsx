@@ -1,12 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { DirSettings, LlmProfileInput, LlmPurpose } from '@/api/client';
 import { getBackupStatus, getLlmSettings, runBackup, saveLlmSettings } from '@/api/client';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { formatBytes } from '@/lib/pure';
+import { getVoiceCatalog, speakMessage } from '@/lib/voice';
+import { confirmVoiceDisclosure } from '@/lib/voiceDisclosure';
 import { EMPTY_SETTINGS, useAppStore } from '@/store';
+import { ServerManagement } from '@/views/federation/ServerManagement';
+import { FeishuSettings } from './FeishuSettings';
+
+const VOICE_RATES: { value: string; label: string }[] = [
+  { value: '-50%', label: '0.5x' },
+  { value: '-25%', label: '0.75x' },
+  { value: '+0%', label: '1.0x' },
+  { value: '+25%', label: '1.25x' },
+  { value: '+50%', label: '1.5x' },
+];
+const VOICE_PITCHES: { value: string; label: string }[] = [
+  { value: '-20Hz', label: '更低' },
+  { value: '-10Hz', label: '偏低' },
+  { value: '+0Hz', label: '默认' },
+  { value: '+10Hz', label: '偏高' },
+  { value: '+20Hz', label: '更高' },
+];
+const VOICE_PREVIEW_TEXT = '语音播报已开启，新收到的助手回复会自动朗读。';
 
 const DIR_FIELDS: { key: keyof DirSettings; label: string; placeholder: string }[] = [
   { key: 'openclawDir', label: 'OpenClaw Directory', placeholder: '~/.openclaw/agents' },
@@ -25,7 +47,170 @@ const DIR_FIELDS: { key: keyof DirSettings; label: string; placeholder: string }
   { key: 'doubaoDir', label: 'Doubao Directory', placeholder: '~/.doubao/agent_mode/workspace/.sessions' },
   { key: 'workbuddyDir', label: 'WorkBuddy Directory', placeholder: '~/.workbuddy/projects' },
   { key: 'traeDir', label: 'Trae CN Directory', placeholder: '~/.trae/cli/sessions' },
+  {
+    key: 'copilotDir',
+    label: 'GitHub Copilot Directory',
+    placeholder: '~/.copilot/session-state',
+  },
 ];
+
+function VoiceSection() {
+  const voiceEnabled = useAppStore((s) => s.voiceEnabled);
+  const setVoiceEnabled = useAppStore((s) => s.setVoiceEnabled);
+  const voiceAuto = useAppStore((s) => s.voiceAuto);
+  const setVoiceAuto = useAppStore((s) => s.setVoiceAuto);
+  const voiceName = useAppStore((s) => s.voiceName);
+  const setVoiceName = useAppStore((s) => s.setVoiceName);
+  const voiceRate = useAppStore((s) => s.voiceRate);
+  const setVoiceRate = useAppStore((s) => s.setVoiceRate);
+  const voicePitch = useAppStore((s) => s.voicePitch);
+  const setVoicePitch = useAppStore((s) => s.setVoicePitch);
+  const voiceFallbackPolicy = useAppStore((s) => s.voiceFallbackPolicy);
+  const setVoiceFallbackPolicy = useAppStore((s) => s.setVoiceFallbackPolicy);
+  const catalog = useQuery({ queryKey: ['voice-catalog'], queryFn: getVoiceCatalog, staleTime: 10 * 60_000 });
+  const voices = catalog.data?.voices || [];
+
+  return (
+    <div className="space-y-2 rounded-lg border border-border/60 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium">语音播报</span>
+        <label
+          htmlFor="setting-voice-enabled"
+          className="flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground"
+        >
+          <Checkbox
+            id="setting-voice-enabled"
+            checked={voiceEnabled}
+            onCheckedChange={(v) => {
+              const next = v === true;
+              if (next && !confirmVoiceDisclosure()) return;
+              setVoiceEnabled(next);
+            }}
+            className="h-3.5 w-3.5"
+          />
+          启用语音
+        </label>
+      </div>
+      <label
+        htmlFor="setting-voice-auto"
+        className="flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground"
+      >
+        <Checkbox
+          id="setting-voice-auto"
+          checked={voiceAuto}
+          onCheckedChange={(v) => {
+            const next = v === true;
+            if (next && !confirmVoiceDisclosure()) return;
+            setVoiceAuto(next);
+          }}
+          className="h-3.5 w-3.5"
+        />
+        自动朗读新到的助手回复
+      </label>
+      <div className="space-y-1">
+        <label className="text-[11px] text-muted-foreground" htmlFor="setting-voice-fallback-policy">
+          播放策略
+        </label>
+        <select
+          id="setting-voice-fallback-policy"
+          value={voiceFallbackPolicy}
+          onChange={(e) => setVoiceFallbackPolicy(e.target.value === 'allow-browser' ? 'allow-browser' : 'edge-only')}
+          className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+          aria-describedby="setting-voice-fallback-help"
+        >
+          <option value="edge-only">固定 Edge</option>
+          <option value="allow-browser">允许降级</option>
+        </select>
+        <p id="setting-voice-fallback-help" className="text-[11px] leading-snug text-muted-foreground">
+          {voiceFallbackPolicy === 'edge-only'
+            ? 'Edge 合成或播放失败时提示，不切换音色。'
+            : '优先使用 Edge；失败时尝试系统语音并提示，音色可能变化。'}
+          设置与桌宠共用，适用于之后加入队列的播报。
+        </p>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <div className="space-y-1">
+          <label className="text-[11px] text-muted-foreground" htmlFor="setting-voice-name">
+            音色
+          </label>
+          <select
+            id="setting-voice-name"
+            value={voiceName}
+            disabled={!catalog.data}
+            onChange={(e) => setVoiceName(e.target.value)}
+            className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs disabled:opacity-50"
+          >
+            {(voices.length ? voices : [{ id: voiceName, name: voiceName, locale: '', gender: '' }]).map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name}
+                {v.locale ? ` · ${v.locale}` : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label className="text-[11px] text-muted-foreground" htmlFor="setting-voice-rate">
+            语速
+          </label>
+          <select
+            id="setting-voice-rate"
+            value={voiceRate}
+            onChange={(e) => setVoiceRate(e.target.value)}
+            className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+          >
+            {VOICE_RATES.map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label className="text-[11px] text-muted-foreground" htmlFor="setting-voice-pitch">
+            语调
+          </label>
+          <select
+            id="setting-voice-pitch"
+            value={voicePitch}
+            onChange={(e) => setVoicePitch(e.target.value)}
+            className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+          >
+            {VOICE_PITCHES.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] leading-snug text-muted-foreground">
+          {catalog.data && !catalog.data.engineAvailable
+            ? voiceFallbackPolicy === 'edge-only'
+              ? 'Edge TTS 组件不可用，当前策略无法播报。'
+              : 'Edge TTS 组件不可用，将尝试系统语音（音色可能不同）。'
+            : '使用所选 Edge 音色合成，音频缓存在本机。'}
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!voiceEnabled}
+          onClick={() =>
+            void speakMessage(VOICE_PREVIEW_TEXT, {
+              voice: voiceName,
+              rate: voiceRate,
+              pitch: voicePitch,
+              fallbackPolicy: voiceFallbackPolicy,
+            })
+          }
+        >
+          <Play className="mr-1 h-3.5 w-3.5" />
+          试听
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 function BackupSection() {
   const queryClient = useQueryClient();
@@ -262,6 +447,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       doubaoDir: draft.doubaoDir.trim(),
       workbuddyDir: draft.workbuddyDir.trim(),
       traeDir: draft.traeDir.trim(),
+      copilotDir: draft.copilotDir.trim(),
     });
     onOpenChange(false);
     // Legacy refreshAll(false): every dir-dependent query must refetch.
@@ -270,13 +456,15 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      {/* 12 个目录 + LLM + 备份会超出笔记本视口：固定头尾，只让中间滚动，
+      {/* 13 个目录 + LLM + 备份会超出笔记本视口：固定头尾，只让中间滚动，
           保存按钮始终可见。 */}
       <DialogContent className="flex max-h-dialog w-[calc(100vw-2rem)] max-w-lg flex-col gap-4">
         <DialogHeader className="shrink-0">
           <DialogTitle>Settings</DialogTitle>
         </DialogHeader>
         <div className="-mr-2 min-h-0 flex-1 space-y-3 overflow-y-auto pr-2">
+          <FeishuSettings />
+          <ServerManagement />
           {DIR_FIELDS.map((field) => (
             <div key={field.key} className="space-y-1.5">
               <label className="text-xs text-muted-foreground" htmlFor={`setting-${field.key}`}>
@@ -291,6 +479,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             </div>
           ))}
           <LlmSection />
+          <VoiceSection />
           <BackupSection />
         </div>
         <div className="flex shrink-0 justify-end gap-2 border-t border-border pt-3">

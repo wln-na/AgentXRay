@@ -1,4 +1,4 @@
-// 「框架」视图内容：12 个支持平台的 Agent 设计与会话存储方式。
+// 「框架」视图内容：13 个支持平台的 Agent 设计与会话存储方式。
 // 全部内容依据 lib/platforms/ 各解析器源码手工整理（2026-10），
 // 平台目录或格式变更时需同步更新对应条目。
 import type { PlatformDoc } from './types';
@@ -17,6 +17,7 @@ export const PLATFORM_DOC_COLORS: Record<string, string> = {
   doubao: '#00a870',
   workbuddy: '#0052d9',
   trae: '#ff5a1f',
+  copilot: '#8b949e',
 };
 
 export const PLATFORM_DOCS: PlatformDoc[] = [
@@ -112,9 +113,9 @@ export const PLATFORM_DOCS: PlatformDoc[] = [
         └── agent-<id>.meta.json   # { agentType, description }`,
     fileFormat: `JSONL 单文件、不压缩。sessionId 即文件名，同时内嵌于每条记录的 \`rec.sessionId\`。记录类型：
 
-- **user** — content 为字符串或块数组；纯 tool_result 数组规范化为 toolResult
+- **user** — 按调用编号拆分 tool_result，保留同条记录里的用户正文；压缩摘要不作为新请求
 - **assistant** — 块含 text + tool_use，带 \`message.usage / model / id\`
-- **system** — subtype = turn_duration（计数时跳过）
+- **system** — compact_boundary 表示压缩完成；只有明确的 PreCompact 事件才标记开始
 - **attachment** — 环境附件（见特殊行为）
 
 工具经 \`tool_use_id\` ↔ \`tool_use.id\` 配对。usage 字段：input_tokens / output_tokens / cache_read_input_tokens / cache_creation_input_tokens，total 缺失按分量和。日志中 input / cache 是每请求累计值，会话级取最后一次请求、output 跨请求求和。每条记录含 uuid / timestamp（ISO）/ sessionId / cwd / slug / version / parentUuid。`,
@@ -238,7 +239,7 @@ role 枚举 **user / assistant / tool**（归一化 tool → toolResult，system
 assistant/message 携带 content blocks（reasoning / text / tool-call）+ \`source.model / provider\` + usage（inputTokens / outputTokens / cacheReadTokens / reasoningTokens）。content 内的 tool-call 块故意跳过，由独立 \`tool/call\`（callId / name / arguments）渲染；\`tool/result\` 经 callId → name Map 配对工具名，v4 在 \`message.toolCallId\` / \`message.isError\`，v0 在嵌套 tool-result 块。\`turn/end\` 的 reason.kind ≠ completed 转为 error 消息。`,
     messageSchema: '上下文占用 = 最后请求 input + cacheRead，上下文窗口取 request/context.contextWindow。',
     agentDesign: `**子代理 = 独立的会话目录**，header 带 \`origin:'subagent'\`、\`parentSession\`（父 id）、\`delegationDepth\`、\`isSeeded\`、\`agentPreset\`；\`subagent/descriptor\` 事件提供 agentLabel / agentType（provider | mode）。子会话按 \`parentSession === 父 id\` 聚合，root 会话显示 childCount（列表 🌳 chip）。`,
-    lifecycle: `仅支持 **v0 / v4**：v1–v3 报「请在 DeepSeek Harness 中打开以迁移到 v4」，> v4 报「请升级 AgentXRay」；文件名版本与 header 版本不一致报 DSH_FORMAT_MISMATCH。会话压缩（compaction）由 \`surfaceOp:{op:'replace'}\` 表达：v4 掩蔽闭区间 seq [startSeq, endSeq]，v0 掩蔽 surface index [start, end) 并复用首个槽位。会话 id 取 header.id。`,
+    lifecycle: `仅支持 **v0 / v4**：v1–v3 报「请在 DeepSeek Harness 中打开以迁移到 v4」，> v4 报「请升级 AgentXRay」；文件名版本与 header 版本不一致报 DSH_FORMAT_MISMATCH。会话压缩（compaction）由 \`surfaceOp:{op:'replace'}\` 表达：v4 掩蔽闭区间 seq [startSeq, endSeq]，v0 掩蔽 surface index [start, end) 并复用首个槽位。会话 id 取 header.id。安装并运行 AgentXRay 桌面桥接插件后，默认目录主会话支持手动续聊。`,
     special: [
       'user/message 的 source.kind 白名单 {user, agent-message, subagent-settled, compact-checkpoint}，其余机注上下文（如 skill 目录，可超 12k 字符）折叠为可展开的 role:context 区块，且不参与 compaction 掩蔽',
       '< 开头的用户文本不算真实 prompt；标题 fallback 让位于首条真实 prompt',
@@ -298,10 +299,10 @@ type 枚举 **user / gemini / error**（info / warning 是 CLI chrome，丢弃�
     id: 'doubao',
     label: 'Doubao',
     tagline: 'trajectory.jsonl + IndexedDB 双数据源合并',
-    defaultDir: '~/Library/Application Support/Doubao/Profile 2/.doubao/agent_mode/workspace/.sessions（DOUBAO_DIR）',
+    defaultDir: '优先 DOUBAO_DIR，默认读取豆包工作当前用户目录，兼容旧版 Doubao Profile 2',
     storageKind: 'JSONL trajectory + IndexedDB(LevelDB) 双源',
     subagents: 'agents/<agentId> 目录，解析取第一个含 trajectory 的 agent',
-    resume: '会话内容主体在宿主 IndexedDB，磁盘为历史副本',
+    resume: '桌面日志支持飞书通知。续聊需要已登录且能导出原会话的豆包 CLI。',
     dirTree: `.doubao/agent_mode/workspace/.sessions/
 └── <sessionId>/
     └── agents/<agentId>/
@@ -335,7 +336,7 @@ role 为 **user / assistant / tool**。assistant 带 \`tool_calls[{id, function:
     defaultDir: '~/.workbuddy/projects（WORKBUDDY_DIR）',
     storageKind: 'JSONL · 项目 slug 目录制',
     subagents: '<sessionId>/subagents/agent-*.jsonl，无父子链',
-    resume: '文件名前缀/后缀匹配查找',
+    resume: 'AgentXRay 扩展连接后可按完整 ID 续聊主会话，飞书等待原生结束标记再回传。',
     dirTree: `~/.workbuddy/projects/
 └── <project-slug>/
     ├── <sessionId>.jsonl                    # 主会话
@@ -386,5 +387,40 @@ file-history-snapshot / credit-usage / resend-fork-notice（重发/分叉通知�
       'Trae CN IDE 的 AI 会话库是加密 DB（ModularData/ai-agent/database.db，非明文 SQLite），不做监控——仅覆盖 CLI',
     ],
     source: 'lib/platforms/trae.js',
+  },
+
+  // ------------------------------------------------------------------ copilot
+  {
+    id: 'copilot',
+    label: 'GitHub Copilot',
+    tagline: 'Copilot CLI / VS Code agent-host 的 session-state 事件流',
+    defaultDir: '~/.copilot/session-state（COPILOT_DIR）',
+    storageKind: '单会话目录 · events.jsonl 事件流',
+    subagents: '同文件混写，顶层 agentId 标记；v1 只解析主流程',
+    resume: 'sessionId 即目录名，直读 events.jsonl',
+    dirTree: `~/.copilot/session-state/
+├── <sessionId>/
+│   ├── events.jsonl                       # 权威对话事件流（追加写）
+│   ├── workspace.yaml                     # id / name / cwd / created_at
+│   ├── session.db                         # 只存索引，行不完整，不读
+│   ├── checkpoints/                       # NNN-slug.md 自然语言摘要，不读
+│   └── files/ research/ detached-shells/
+└── .session-operation-locks/              # 非会话目录，需过滤`,
+    fileFormat: `每行一个事件信封 \`{ type, data, id, timestamp, parentId }\`；子代理事件额外带顶层 \`agentId\`，与主流程混写在同一文件里（\`1fb80568\` 这类失败会话只有 7 行）。
+
+主流程事件：\`session.start\`（selectedModel / context.cwd / copilotVersion / producer）· \`user.message\`（\`data.content\` 是原始输入，\`transformedContent\` 会前缀 \`<current_datetime>\`，不能用；\`delivery: 'steering'\` 也是真实输入）· \`assistant.message\`（\`content\` 恒为字符串，可为空串 = 纯工具轮；\`toolRequests[]\` 是工具调用；\`reasoningText\` 是思考文本；\`apiCallId\` 与 usage_record 一一对应）· \`tool.execution_start\` / \`tool.execution_complete\`（\`result.content\`）· \`session.usage_record\`（每次模型调用的 token 用量，总在对应 assistant.message 之前）· \`session.error\`。
+
+系统上下文通道不进消息流：\`system.message\`（~53 KB/条）、\`hook.end.output.additionalContext\`、\`instruction.update\`、\`session.compaction_complete.summaryContent\`。
+
+\`hook.start\` / \`session.usage_checkpoint\` / \`permission.*\` / \`external_tool.*\` / \`system.notification\` 是纯信号，丢弃。`,
+    messageSchema:
+      'assistant.message 扇出成 assistant（有文本才出正文，reasoningText 挂成 reasoning）+ 每条 toolRequests 一个 toolCall；tool.execution_complete 出 toolResult 并用 start 的时间戳算 durationMs。空文本且无工具的 assistant 记录整条跳过。',
+    agentDesign: `子代理事件带顶层 \`agentId\`，与主流程同文件追加；主流程解析时按 \`agentId\` 过滤。\`subagent.started/configured/completed\` 也带 agentId。`,
+    lifecycle: `会话 id = 目录名；\`workspace.yaml\` 的 \`name\`（用户命名标题）优先于首条 prompt 前 120 字。没有归档机制，空 events.jsonl 的目录直接跳过。`,
+    special: [
+      '只有 events.jsonl 是权威记录：session.db 与 checkpoints/ 都不完整，不做数据源',
+      'compaction 频繁（单会话 400+ 次 start/complete），只取 summaryContent 进上下文通道，不污染消息流',
+    ],
+    source: 'lib/platforms/copilot.js',
   },
 ];

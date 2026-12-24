@@ -25,12 +25,14 @@ export function PromptItemRow({
   const [clamped, setClamped] = useState(true);
 
   return (
-    <div className="group relative rounded-md border border-border bg-background/40 p-3">
+    <div className="group min-w-0 rounded-md border border-border bg-background/40 p-3">
       <div className="min-w-0">
         {prompt.timestamp && (
           <div className="mb-1 text-[11px] text-muted-foreground">{new Date(prompt.timestamp).toLocaleString()}</div>
         )}
-        <div className={cn('text-sm', long && clamped && 'max-h-48 overflow-hidden')}>
+        <div
+          className={cn('min-w-0 overflow-x-auto break-words text-sm', long && clamped && 'max-h-48 overflow-hidden')}
+        >
           <Markdown text={prompt.text} />
         </div>
         {long && (
@@ -44,7 +46,7 @@ export function PromptItemRow({
         )}
       </div>
 
-      <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+      <div className="mt-2 flex flex-wrap justify-end gap-1 transition-opacity focus-within:opacity-100 group-hover:opacity-100 sm:opacity-0">
         <Button variant="outline" size="sm" className="h-6 px-2 text-xs" title="收藏到资产库" onClick={onStar}>
           ⭐ 收藏
         </Button>

@@ -20,6 +20,7 @@ import type {
   SessionSummary,
   SpawnLink,
 } from '@/api/types';
+import { filterSessionList } from '../../../lib/session-list-filter.mjs';
 import fixtures from './fixtures.json';
 
 interface DemoFixtures {
@@ -151,6 +152,7 @@ export function demoJson<T>(url: string, init?: RequestInit): Promise<T> {
   const seg = (i: number) => decodeURIComponent(parts[i] || '');
   const ok = (value: unknown) => Promise.resolve(value as T);
 
+  if (parsed.pathname === '/api/feishu') return ok({ configured: false, targets: [] });
   // /api/version — keep the stale-page poller quiet
   if (parsed.pathname === '/api/version') return ok({ bootId: 'demo' });
 
@@ -201,21 +203,40 @@ export function demoJson<T>(url: string, init?: RequestInit): Promise<T> {
     if (parts.length === 3) {
       const all = data.sessions[platform] ?? [];
       const params = new URLSearchParams(parsed.search);
+      const filtered = filterSessionList(all, platform, Object.fromEntries(params.entries()), Date.now(), platform);
+      const source = filtered.sessions;
       const limitRaw = params.get('limit');
-      const limit = limitRaw === null || limitRaw === '' ? all.length : Math.max(1, Number(limitRaw) || all.length);
-      const beforeRaw = Number(params.get('before'));
-      const end = Number.isInteger(beforeRaw) && beforeRaw >= 0 ? Math.min(beforeRaw, all.length) : all.length;
+      const limit =
+        limitRaw === null || limitRaw === '' ? source.length : Math.max(1, Number(limitRaw) || source.length);
+      const beforeParam = params.get('before');
+      const beforeRaw = beforeParam?.trim() ? Number(beforeParam) : Number.NaN;
+      const end = Number.isInteger(beforeRaw) && beforeRaw >= 0 ? Math.min(beforeRaw, source.length) : source.length;
       const start = Math.max(0, end - limit);
       return ok({
-        sessions: all.slice(start, end),
+        sessions: source.slice(start, end),
         page: {
-          total: all.length,
+          total: source.length,
           limit,
           start,
           end,
           hasMore: start > 0,
           nextBefore: start > 0 ? String(start) : null,
         },
+        filters: filtered.filters,
+      });
+    }
+    if (parts.length === 5 && seg(4) === 'intelligence') {
+      const detail = data.details[`${platform}/${seg(3)}`];
+      if (!detail) return Promise.reject(new Error('Session not found in demo data'));
+      return ok({
+        target: '',
+        configured: false,
+        model: '',
+        total: detail.messages.length,
+        analysis: null,
+        answer: null,
+        stale: false,
+        error: null,
       });
     }
     // .../:id/full → the complete transcript, no messagePage
@@ -235,7 +256,8 @@ export function demoJson<T>(url: string, init?: RequestInit): Promise<T> {
       if (!detail) return Promise.reject(new Error('Session not found in demo data'));
       const params = new URLSearchParams(parsed.search);
       const limit = Math.max(1, Number(params.get('limit')) || 60);
-      const beforeRaw = Number(params.get('before'));
+      const beforeParam = params.get('before');
+      const beforeRaw = beforeParam?.trim() ? Number(beforeParam) : Number.NaN;
       const end =
         Number.isInteger(beforeRaw) && beforeRaw >= 0
           ? Math.min(beforeRaw, detail.messages.length)

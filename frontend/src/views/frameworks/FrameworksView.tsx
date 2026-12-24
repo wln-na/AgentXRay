@@ -1,9 +1,10 @@
 // 「框架」视图：介绍各支持框架的 Agent 设计与会话存储方式。
 // 内容为手工整理的静态数据（./data，依据 lib/platforms/ 解析器源码），
 // 不依赖后端接口，Demo 模式下同样可用。
-import { Bot, Braces, FileJson2, FolderTree, History, Lightbulb } from 'lucide-react';
+import { BookOpen, Bot, Braces, FileJson2, FolderTree, History, Lightbulb } from 'lucide-react';
 import { useState } from 'react';
 import { Markdown } from '@/components/Markdown';
+import { PageIntro } from '@/components/PageIntro';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { PLATFORM_DOC_COLORS, PLATFORM_DOCS } from './data';
@@ -17,7 +18,7 @@ function platformColor(id: string): string {
 
 function SectionCard({ icon: Icon, title, children }: { icon: typeof Bot; title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-lg border bg-card p-4">
+    <section className="app-surface min-w-0 p-4 sm:p-5">
       <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
         <Icon className="h-4 w-4 text-muted-foreground" />
         {title}
@@ -30,15 +31,7 @@ function SectionCard({ icon: Icon, title, children }: { icon: typeof Bot; title:
 function Overview({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border bg-card p-4">
-        <h2 className="text-base font-semibold">存储方式总览</h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-          12 个框架的会话日志全部落在本机磁盘上，但目录组织、文件格式与子 Agent 机制各不相同。
-          下表是速查对比；点击任意平台查看完整手册（目录结构、消息 schema、spawn 机制与生命周期）。
-          全部内容依据各平台解析器源码整理。
-        </p>
-      </div>
-      <div className="overflow-x-auto rounded-lg border bg-card">
+      <div className="app-surface overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -83,28 +76,21 @@ function Overview({ onOpen }: { onOpen: (id: string) => void }) {
 function PlatformDetail({ doc }: { doc: PlatformDoc }) {
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border bg-card p-4">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 className="flex items-center gap-2 text-base font-semibold">
-            <span
-              aria-hidden
-              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-              style={{ background: platformColor(doc.id) }}
-            />
-            {doc.label}
-          </h2>
-          <span className="text-sm text-muted-foreground">{doc.tagline}</span>
-          <span
-            className="ml-auto rounded px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
-            title="本页内容依据该解析器源码整理"
-          >
-            {doc.source}
-          </span>
-        </div>
-        <p className="mt-3 flex items-baseline gap-2 text-sm">
-          <span className="shrink-0 font-medium">默认目录</span>
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{doc.defaultDir}</code>
-        </p>
+      <div className="work-page-toolbar flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="flex items-center gap-2 font-medium text-foreground">
+          <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: platformColor(doc.id) }} />
+          {doc.label}
+        </span>
+        <span className="min-w-0 truncate text-xs text-muted-foreground" title={doc.tagline}>
+          {doc.tagline}
+        </span>
+        <span className="ml-auto max-w-full truncate font-mono text-[11px] text-muted-foreground" title={doc.source}>
+          {doc.source}
+        </span>
+        <span className="basis-full text-xs text-muted-foreground">
+          默认目录：
+          <code className="break-all rounded bg-muted px-1.5 py-0.5 font-mono">{doc.defaultDir}</code>
+        </span>
       </div>
 
       <SectionCard icon={FolderTree} title="目录结构">
@@ -145,50 +131,63 @@ export function FrameworksView() {
   const selectedDoc = PLATFORM_DOCS.find((doc) => doc.id === selected);
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 lg:flex-row">
-      {/* 左侧平台导航：窄屏为横向滚动 chips，宽屏为固定侧栏 */}
-      <nav
-        aria-label="平台选择"
-        className="-mx-1 flex shrink-0 gap-1 overflow-x-auto px-1 pb-1 lg:w-64 lg:flex-col lg:overflow-y-auto lg:pb-0"
-      >
-        <button
-          type="button"
-          onClick={() => setSelected('overview')}
-          className={cn(
-            'shrink-0 rounded-md border px-3 py-1.5 text-left text-[13px] font-medium transition-colors',
-            selected === 'overview'
-              ? 'border-primary/50 bg-secondary text-foreground'
-              : 'border-transparent text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
-          )}
+    <div className="app-page flex min-h-0 min-w-0 flex-col gap-5 [[hidden]_&]:!hidden">
+      <PageIntro
+        Icon={BookOpen}
+        eyebrow="平台知识与存储方式"
+        title={selectedDoc ? selectedDoc.label : '框架'}
+        description={
+          selectedDoc?.tagline || '对比各 Agent 框架的会话目录、文件格式、消息结构与子 Agent 机制，帮助定位解析边界。'
+        }
+        meta={selectedDoc ? `源码依据：${selectedDoc.source}` : '13 个框架 · 本地日志解析说明'}
+      />
+      <div className="flex min-h-0 min-w-0 flex-col gap-5 lg:flex-row">
+        {/* 左侧平台导航：窄屏横向滚动，宽屏为侧栏。 */}
+        <nav
+          aria-label="平台选择"
+          className="app-surface flex shrink-0 gap-2 overflow-x-auto p-2 lg:w-64 lg:flex-col lg:overflow-y-auto"
         >
-          总览对比
-        </button>
-        {PLATFORM_DOCS.map((doc) => (
           <button
-            key={doc.id}
             type="button"
-            onClick={() => setSelected(doc.id)}
+            onClick={() => setSelected('overview')}
+            aria-pressed={selected === 'overview'}
             className={cn(
-              'flex shrink-0 items-center gap-2 rounded-md border px-3 py-1.5 text-left text-[13px] transition-colors lg:py-2',
-              selected === doc.id
-                ? 'border-primary/50 bg-secondary text-foreground'
+              'shrink-0 border-b-2 px-3 py-2 text-left text-[13px] font-medium transition-colors lg:border-b-0 lg:border-l-2 lg:py-2.5',
+              selected === 'overview'
+                ? 'border-primary text-primary lg:bg-primary/5'
                 : 'border-transparent text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
             )}
           >
-            <span
-              aria-hidden
-              className="inline-block h-2 w-2 shrink-0 rounded-full"
-              style={{ background: platformColor(doc.id) }}
-            />
-            <span className="font-medium">{doc.label}</span>
-            <span className="hidden truncate text-[11px] opacity-70 xl:inline">{doc.tagline}</span>
+            总览对比
           </button>
-        ))}
-      </nav>
+          {PLATFORM_DOCS.map((doc) => (
+            <button
+              key={doc.id}
+              type="button"
+              onClick={() => setSelected(doc.id)}
+              aria-pressed={selected === doc.id}
+              className={cn(
+                'flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-left text-[13px] transition-colors lg:border-b-0 lg:border-l-2 lg:py-2.5',
+                selected === doc.id
+                  ? 'border-primary text-primary lg:bg-primary/5'
+                  : 'border-transparent text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
+              )}
+            >
+              <span
+                aria-hidden
+                className="inline-block h-2 w-2 shrink-0 rounded-full"
+                style={{ background: platformColor(doc.id) }}
+              />
+              <span className="font-medium">{doc.label}</span>
+              <span className="hidden truncate text-[11px] opacity-70 xl:inline">{doc.tagline}</span>
+            </button>
+          ))}
+        </nav>
 
-      {/* 右侧内容 */}
-      <div className="min-h-0 min-w-0 flex-1 lg:overflow-y-auto lg:pr-1">
-        {selectedDoc ? <PlatformDetail doc={selectedDoc} /> : <Overview onOpen={setSelected} />}
+        {/* 右侧内容 */}
+        <div className="min-h-0 min-w-0 flex-1 lg:overflow-y-auto lg:pr-1">
+          {selectedDoc ? <PlatformDetail doc={selectedDoc} /> : <Overview onOpen={setSelected} />}
+        </div>
       </div>
     </div>
   );

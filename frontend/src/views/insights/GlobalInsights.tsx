@@ -3,6 +3,7 @@
 // clusters / daily trend) + the 工具体检 subsection.
 
 import { useQuery } from '@tanstack/react-query';
+import { BarChart3 } from 'lucide-react';
 import { useState } from 'react';
 import { getInsights } from '@/api/client';
 import type { ErrorCluster, ErrorClusterExample, Insights } from '@/api/types';
@@ -121,12 +122,23 @@ export function GlobalInsights() {
     : 1;
 
   return (
-    <div className="flex flex-col gap-4">
-      <h2 className="flex items-center gap-2 text-lg font-semibold">
-        全局分析{agent ? ` — ${agent}` : ''} <ScopeChip>📍 当前平台：{PLATFORM_LABELS[platform] || platform}</ScopeChip>
-      </h2>
+    <div className="flex min-w-0 flex-col gap-5">
+      <header className="app-page-header work-page-header flex flex-wrap items-start gap-4">
+        <div className="work-page-title">
+          <span className="work-page-icon">
+            <BarChart3 className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 space-y-1.5">
+            <span className="work-page-eyebrow">{PLATFORM_LABELS[platform] || platform} · 当前平台</span>
+            <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight">
+              全局分析{agent ? ` — ${agent}` : ''} <ScopeChip>📍 当前平台</ScopeChip>
+            </h2>
+            <p className="text-sm text-muted-foreground">观察会话量、工具调用和完成状态，帮助你找到趋势与异常。</p>
+          </div>
+        </div>
+      </header>
 
-      <div className="flex flex-wrap gap-3">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard value={data.totalSessions} label="Sessions" />
         <StatCard value={data.totalToolCalls} label="Tool Calls" />
         <StatCard value={`${errPct}%`} label="Error Rate" tone="error" />
@@ -195,7 +207,7 @@ export function GlobalInsights() {
             {data.trend.map((d) => (
               <div
                 key={d.date}
-                className="flex flex-col items-center gap-1"
+                className="flex shrink-0 flex-col items-center gap-1"
                 title={`${d.date}: ${d.sessions} sessions, ${d.errors} errors, ${d.toolCalls} tool calls${d.cost > 0 ? `, ${formatCost(d.cost)}` : ''}`}
               >
                 <div className="flex h-[96px] items-end gap-0.5">
@@ -217,7 +229,7 @@ export function GlobalInsights() {
               </div>
             ))}
           </div>
-          <div className="mt-2 flex gap-4 text-xs text-muted-foreground">
+          <div className="mt-2 flex flex-wrap gap-4 text-xs text-muted-foreground">
             <span className="flex items-center gap-1">
               <span className="inline-block h-2 w-2 rounded-sm bg-primary" /> Sessions
             </span>

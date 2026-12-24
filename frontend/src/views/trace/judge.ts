@@ -20,7 +20,10 @@ function flat(text: string, max: number): string {
 /** Compact tool-call arguments: pull the useful keys, stringify the rest. */
 function argsSummary(m: SessionMessage): string {
   const parts = (m.content || []).filter((c) => c.type === 'toolCall' || c.type === 'tool_use');
-  const args = parts.length > 0 ? (parts[0].input ?? parts[0].arguments) : (m.details?.arguments ?? m.details);
+  const args =
+    parts.length > 0
+      ? (parts[0].input ?? parts[0].arguments)
+      : ((typeof m.details === 'object' ? m.details?.arguments : null) ?? m.details);
   if (args === undefined || args === null) return '';
   try {
     if (typeof args === 'string') return flat(args, 240);

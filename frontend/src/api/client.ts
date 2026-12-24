@@ -3,7 +3,15 @@
 
 import { DEMO } from '@/demo/flag';
 import { demoJson } from '@/demo/router';
+import type { SessionListQuery } from '../../../lib/session-list-filter.mjs';
+import { apiFetch } from './auth';
 import type {
+  AttentionHandoff,
+  AttentionIntervention,
+  AttentionKind,
+  AttentionPromptOptimizeResponse,
+  AttentionResponse,
+  AttentionTargetContext,
   BackupResult,
   BackupStatus,
   ChildAgentSummary,
@@ -22,20 +30,32 @@ import type {
   OtlpExport,
   Platform,
   PromptAnalysis,
+  PromptRewriteResponse,
   PromptsData,
   RegressionCase,
   SearchResult,
   SessionDetail,
   SessionFull,
+  SessionLifecycleRecord,
+  SessionMemoryArchiveInput,
+  SessionMemoryArchiveResult,
+  SessionMemoryPreview,
   SessionMessage,
   SessionMessagePage,
   SessionsPage,
   SessionTaskAnalysis,
+  SessionTasksIndex,
   SpawnLink,
   SpawnTreeResult,
   SuggestNameResult,
   ToolsAudit,
   VersionInfo,
+  WorkItem,
+  WorkItemHistoryResponse,
+  WorkItemMutationResponse,
+  WorkItemNotificationSettings,
+  WorkItemNotificationSettingsResponse,
+  WorkItemsResponse,
 } from './types';
 
 /** Per-platform log-directory overrides (settings dialog). Empty string = default. */
@@ -52,6 +72,7 @@ export interface DirSettings {
   doubaoDir: string;
   workbuddyDir: string;
   traeDir: string;
+  copilotDir: string;
 }
 
 type ParamValue = string | number | boolean | undefined | null;
@@ -66,12 +87,27 @@ function withParams(path: string, params: Record<string, ParamValue>): string {
   return qs ? `${path}?${qs}` : path;
 }
 
-async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code?: string
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   if (DEMO) return demoJson<T>(url, init);
-  const response = await fetch(url, init);
+  const response = await apiFetch(url, init);
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(body?.error || response.statusText);
+    const body = (await response.json().catch(() => null)) as {
+      error?: string;
+      message?: string;
+      code?: string;
+    } | null;
+    throw new ApiError(body?.error || body?.message || response.statusText, response.status, body?.code);
   }
   return response.json() as Promise<T>;
 }
@@ -106,10 +142,16 @@ function sessionBase(platform: Platform): string {
  * every session of a platform just to draw the first screen, and so the boot
  * probe can ask for `limit=1` and read `page.total`.
  */
-export function getSessions(
-  platform: Platform,
-  opts: { agent?: string; includeArchived?: boolean; dir?: string; limit?: number; before?: string | null } = {}
-): Promise<SessionsPage> {
+export type SessionListRequest = SessionListQuery & {
+  agent?: string;
+  includeArchived?: boolean;
+  dir?: string;
+  limit?: number;
+  before?: string | null;
+  signal?: AbortSignal;
+};
+
+export function getSessions(platform: Platform, opts: SessionListRequest = {}): Promise<SessionsPage> {
   return fetchJson(
     withParams(sessionBase(platform), {
       agent: opts.agent,
@@ -117,7 +159,15 @@ export function getSessions(
       dir: opts.dir,
       limit: opts.limit,
       before: opts.before,
-    })
+      project: opts.project,
+      status: opts.status,
+      year: opts.year,
+      month: opts.month,
+      q: opts.q,
+      ids: opts.ids,
+      time_zone: opts.time_zone,
+    }),
+    { signal: opts.signal }
   );
 }
 
@@ -184,6 +234,269 @@ export function getSessionTaskAnalysis(
   );
 }
 
+/**
+ * Cross-session task triage (read-only; never triggers model analysis).
+ * `includeEmpty` maps to `include_empty=1`; the server treats absence as false,
+ * and `withParams` already drops `false`, so both mean "hide low-confidence rows".
+ */
+export function getTasksIndex(includeEmpty?: boolean): Promise<SessionTasksIndex> {
+  return fetchJson(withParams('/api/tasks/index', { include_empty: includeEmpty }));
+}
+
+export function getAttention(
+  opts: { status?: 'open'; kind?: AttentionKind; platform?: string; includeLowConfidence?: boolean } = {}
+): Promise<AttentionResponse> {
+  return fetchJson(
+    withParams('/api/attention', {
+      status: opts.status,
+      kind: opts.kind,
+      platform: opts.platform,
+      include_low_confidence: opts.includeLowConfidence,
+    })
+  );
+}
+
+export function getWorkItems(
+  opts: {
+    lifecycle?: WorkItem['lifecycle'];
+    progress?: WorkItem['progress'];
+    includeLowConfidence?: boolean;
+    includeUnavailable?: boolean;
+    includeCompleted?: boolean;
+  } = {}
+): Promise<WorkItemsResponse> {
+  return fetchJson(
+    withParams('/api/work-items', {
+      lifecycle: opts.lifecycle,
+      progress: opts.progress,
+      include_low_confidence: opts.includeLowConfidence,
+      include_unavailable: opts.includeUnavailable,
+      include_completed: opts.includeCompleted,
+    })
+  );
+}
+
+export function getWorkItemHistory(
+  workItemId: string,
+  opts: {
+    limit?: number;
+    decisionOffset?: number;
+    turnOffset?: number;
+    decisionStatus?: string;
+    turnStatus?: string;
+  } = {}
+): Promise<WorkItemHistoryResponse> {
+  return fetchJson(
+    withParams(`/api/work-items/${encodeURIComponent(workItemId)}/history`, {
+      limit: opts.limit,
+      decision_offset: opts.decisionOffset,
+      turn_offset: opts.turnOffset,
+      decision_status: opts.decisionStatus,
+      turn_status: opts.turnStatus,
+    })
+  );
+}
+
+export function getWorkItemNotificationSettings(): Promise<WorkItemNotificationSettingsResponse> {
+  return fetchJson('/api/work-items/notification-settings');
+}
+
+export function updateWorkItemNotificationSettings(
+  patch: Partial<WorkItemNotificationSettings> & {
+    quiet_hours?: Partial<WorkItemNotificationSettings['quiet_hours']>;
+  }
+): Promise<WorkItemNotificationSettingsResponse> {
+  return requestJson('/api/work-items/notification-settings', 'PUT', patch);
+}
+
+export function mergeWorkItems(
+  workItemId: string,
+  body: { source_work_item_ids: string[]; confirmation: string },
+  opts: { includeLowConfidence?: boolean; includeUnavailable?: boolean } = {}
+): Promise<WorkItemMutationResponse> {
+  return requestJson(
+    withParams(`/api/work-items/${encodeURIComponent(workItemId)}/merge`, {
+      include_low_confidence: opts.includeLowConfidence,
+      include_unavailable: opts.includeUnavailable,
+    }),
+    'POST',
+    body
+  );
+}
+
+export function splitWorkItem(
+  workItemId: string,
+  body: {
+    groups: Array<{
+      session_refs: Array<{ platform: string; agent?: string | null; session_id: string }>;
+      task_refs: Array<{ platform: string; agent?: string | null; session_id: string; task_id: string }>;
+    }>;
+    confirmation: string;
+  },
+  opts: { includeLowConfidence?: boolean; includeUnavailable?: boolean } = {}
+): Promise<WorkItemMutationResponse> {
+  return requestJson(
+    withParams(`/api/work-items/${encodeURIComponent(workItemId)}/split`, {
+      include_low_confidence: opts.includeLowConfidence,
+      include_unavailable: opts.includeUnavailable,
+    }),
+    'POST',
+    body
+  );
+}
+
+function sessionLifecyclePath(platform: string, sessionId: string, action: 'archive' | 'restore'): string {
+  return `${sessionBase(platform as Platform)}/${encodeURIComponent(sessionId)}/${action}`;
+}
+
+export function archiveSession(
+  platform: string,
+  sessionId: string,
+  opts: { agent?: string | null; dir?: string; reason?: string } = {}
+): Promise<{ session: SessionLifecycleRecord }> {
+  return requestJson(withParams(sessionLifecyclePath(platform, sessionId, 'archive'), opts), 'POST', {
+    reason: opts.reason,
+  });
+}
+
+export function previewSessionMemory(
+  platform: string,
+  sessionId: string,
+  opts: { agent?: string | null; dir?: string } = {}
+): Promise<SessionMemoryPreview> {
+  return requestJson(
+    withParams(`${sessionBase(platform as Platform)}/${encodeURIComponent(sessionId)}/memory-preview`, opts),
+    'POST',
+    {}
+  );
+}
+
+export function archiveSessionWithMemory(
+  platform: string,
+  sessionId: string,
+  body: SessionMemoryArchiveInput,
+  opts: { agent?: string | null; dir?: string } = {}
+): Promise<SessionMemoryArchiveResult> {
+  return requestJson(
+    withParams(`${sessionBase(platform as Platform)}/${encodeURIComponent(sessionId)}/memory-archive`, opts),
+    'POST',
+    body
+  );
+}
+
+export function restoreSession(
+  platform: string,
+  sessionId: string,
+  opts: { agent?: string | null; dir?: string; reason?: string } = {}
+): Promise<{ session: SessionLifecycleRecord }> {
+  return requestJson(withParams(sessionLifecyclePath(platform, sessionId, 'restore'), opts), 'POST', {
+    reason: opts.reason,
+  });
+}
+
+export function deleteSession(
+  platform: string,
+  sessionId: string,
+  opts: { agent?: string | null; dir?: string; reason?: string } = {}
+): Promise<{ session: SessionLifecycleRecord }> {
+  return requestJson(
+    withParams(`${sessionBase(platform as Platform)}/${encodeURIComponent(sessionId)}`, {
+      agent: opts.agent,
+      dir: opts.dir,
+    }),
+    'DELETE',
+    { reason: opts.reason }
+  );
+}
+
+export function getAttentionHandoff(attentionId: string): Promise<AttentionHandoff> {
+  return fetchJson(`/api/attention/${encodeURIComponent(attentionId)}/handoff`);
+}
+
+export function getAttentionTargetContext(
+  attentionId: string,
+  target: { platform: string; session_id: string; agent?: string | null }
+): Promise<AttentionTargetContext> {
+  return fetchJson(
+    withParams(`/api/attention/${encodeURIComponent(attentionId)}/target`, {
+      platform: target.platform,
+      session_id: target.session_id,
+      agent: target.agent,
+    })
+  );
+}
+
+export function createAttentionIntervention(
+  attentionId: string,
+  body: {
+    platform: string;
+    agent?: string | null;
+    session_id: string;
+    title?: string | null;
+    cwd?: string | null;
+    project_path?: string | null;
+    target_fingerprint?: string;
+    snapshot?: Record<string, unknown>;
+    activity?: Record<string, unknown>;
+    user_request: string;
+    optimized_prompt?: string;
+    idempotency_key: string;
+  }
+): Promise<{ intervention: AttentionIntervention }> {
+  return fetchJson(`/api/attention/${encodeURIComponent(attentionId)}/interventions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export function getAttentionIntervention(handoffId: string): Promise<{ intervention: AttentionIntervention }> {
+  return fetchJson(`/api/attention/interventions/${encodeURIComponent(handoffId)}`);
+}
+
+export function getAttentionInterventionStatus(handoffId: string): Promise<{ intervention: AttentionIntervention }> {
+  return fetchJson(`/api/attention/interventions/${encodeURIComponent(handoffId)}/status`);
+}
+
+/** Rewrite only. This endpoint never targets an agent session or sends a message. */
+export function rewritePrompt(text: string): Promise<PromptRewriteResponse> {
+  return fetchJson('/api/prompts/rewrite', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+  });
+}
+
+/** Optimize a human intervention request without converting it into a generic template. */
+export function optimizeAttentionPrompt(body: {
+  request: string;
+  context: AttentionTargetContext;
+}): Promise<AttentionPromptOptimizeResponse> {
+  return fetchJson('/api/attention/prompt/optimize', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export function sendAttentionIntervention(
+  handoffId: string,
+  body: {
+    message: string;
+    confirmed: true;
+    idempotency_key: string;
+    target: AttentionIntervention['target'];
+    target_fingerprint: string;
+    snapshot_version: string;
+  }
+): Promise<{ ok?: boolean; accepted?: boolean; receipt_id?: string; intervention: AttentionIntervention }> {
+  return fetchJson(`/api/attention/interventions/${encodeURIComponent(handoffId)}/send`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
 /** Spawned sub-agents of a session (omp / claude-code / codex / dsh). */
 export function getSessionChildren(
   platform: 'omp' | 'claude-code' | 'codex' | 'dsh',
@@ -227,6 +540,45 @@ export function openSession(
     'POST',
     { action }
   );
+}
+
+export interface ComposeTarget {
+  platform: Platform;
+  sessionId: string;
+  agent?: string;
+  dir?: string;
+}
+export interface ComposeCapability {
+  supported: boolean;
+  reason?: string;
+  busy?: boolean;
+  request?: (ComposeResult & { request_id: string; state: 'pending' | 'accepted' | 'failed' | 'unknown' }) | null;
+}
+export interface ComposeResult {
+  ok: boolean;
+  accepted?: boolean;
+  code?: string;
+  message?: string;
+  receipt_id?: string;
+}
+function composeUrl(target: ComposeTarget, requestId?: string): string {
+  return withParams(`/api/sessions/${encodeURIComponent(target.sessionId)}/compose`, {
+    platform: target.platform,
+    agent: target.agent,
+    dir: target.dir,
+    request_id: requestId,
+  });
+}
+export function getSessionCompose(target: ComposeTarget, requestId?: string): Promise<ComposeCapability> {
+  return fetchJson(composeUrl(target, requestId));
+}
+export function sendSessionMessage(target: ComposeTarget, prompt: string, requestId: string): Promise<ComposeResult> {
+  return requestJson(composeUrl(target), 'POST', {
+    platform: target.platform,
+    agent: target.agent,
+    prompt,
+    request_id: requestId,
+  });
 }
 
 // ---------- Spawn map / tree ----------
@@ -350,6 +702,7 @@ export function searchSessions(q: string, dirs?: Partial<DirSettings>, platform?
       dirDsh: dirs?.dshDir,
       dirGemini: dirs?.geminiDir,
       dirDoubao: dirs?.doubaoDir,
+      dirCopilot: dirs?.copilotDir,
     })
   );
 }
@@ -455,6 +808,56 @@ export function saveLlmSettings(body: {
   routes: Partial<Record<LlmPurpose, string | null>>;
 }): Promise<LlmSettings> {
   return requestJson('/api/settings/llm', 'PUT', body);
+}
+
+// ---------- Shared voice settings (browser UI + desktop pet) ----------
+
+/**
+ * GET/PUT /api/settings/voice — the single master switch.
+ *
+ * The desktop pet runs on file://, so it and this UI cannot share
+ * localStorage. The server holds the value; both surfaces read and write it.
+ */
+export type VoiceFallbackPolicy = 'edge-only' | 'allow-browser';
+
+export interface VoiceSettings {
+  version: number;
+  enabled: boolean;
+  auto: boolean;
+  name: string;
+  rate: string;
+  /** `±N Hz`, e.g. `+0Hz`. Only Edge SSML takes Hz; the browser path converts. */
+  pitch: string;
+  fallbackPolicy: VoiceFallbackPolicy;
+}
+
+export function getVoiceSettings(): Promise<VoiceSettings> {
+  return fetchJson('/api/settings/voice');
+}
+
+export async function saveVoiceSettings(patch: Partial<Omit<VoiceSettings, 'version'>>): Promise<VoiceSettings> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error('语音设置保存超时，请重试。'));
+      controller.abort();
+    }, 8_000);
+  });
+  try {
+    // Include JSON body parsing, and settle even if the transport ignores abort.
+    return await Promise.race([
+      fetchJson<VoiceSettings>('/api/settings/voice', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch),
+        signal: controller.signal,
+      }),
+      deadline,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** URL for the server-side session export (Markdown / standalone HTML download). */
