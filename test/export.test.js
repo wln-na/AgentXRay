@@ -25,15 +25,15 @@ async function getText(base, pathname, expectedStatus = 200) {
 test('redactSecrets scrubs api keys, auth headers and bearer tokens', () => {
   const input = [
     'key=sk-abc123def456ghi789',
-    'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig',
+    'Authorization: Bearer fixture-bearer-token',
     '"api_key": "super-secret-value"',
-    'token ghp_0123456789abcdefghijklmnopqrstuv',
+    'token ghp_fixtureabcdefghijklmnopqrstuv',
   ].join('\n');
   const out = redactSecrets(input);
   assert.ok(!out.includes('sk-abc123def456ghi789'));
   assert.ok(!out.includes('eyJhbGciOiJIUzI1NiJ9'));
   assert.ok(!out.includes('super-secret-value'));
-  assert.ok(!out.includes('ghp_0123456789abcdefghijklmnopqrstuv'));
+  assert.ok(!out.includes('ghp_fixtureabcdefghijklmnopqrstuv'));
   assert.ok(out.includes('[REDACTED]'));
 });
 

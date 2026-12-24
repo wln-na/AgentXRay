@@ -96,12 +96,12 @@ test('source context and credentials are excluded; invented evidence fails close
   f.payload.messages.push({
     id: 'secret',
     role: 'user',
-    content: [{ type: 'text', text: 'password=super-secret-value' }],
+    content: [{ type: 'text', text: 'password=fixture-memory-secret' }],
   });
   const invalid = createSessionMemoryService({
     home: f.home,
     runLlm: async (prompt) => {
-      assert.doesNotMatch(prompt, /INJECTED_MUST_NOT_LEAK|super-secret-value/);
+      assert.doesNotMatch(prompt, /INJECTED_MUST_NOT_LEAK|fixture-memory-secret/);
       return JSON.stringify({
         candidates: [
           { title: '虚构', content: '虚构内容', evidence: [{ message_id: 'missing', quote: '不存在的原文证据内容' }] },
@@ -160,7 +160,7 @@ test('empty selection records review and rejects edits that inject credentials',
   const f = await setup(t);
   const p = await f.preview();
   const input = f.inputFor(p);
-  input.candidates[0].content = 'password=should-not-save';
+  input.candidates[0].content = 'password=fixture-not-saved';
   await assert.rejects(f.service.commit({ ...f, input, archive: async () => assert.fail('no archive') }), /密钥/);
   const result = await f.service.commit({
     ...f,

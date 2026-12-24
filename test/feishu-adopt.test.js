@@ -181,7 +181,7 @@ test('candidate cards use a three-column layout with a group-type legend', async
       {
         platform: 'claude-code',
         sessionId: 'claude-active-2222',
-        title: 'api_key = secretvalue',
+        title: 'api_key = fixture-secret',
         lastActivity: '2026-12-18T07:00:00Z',
       },
       { platform: 'dsh', sessionId: 'dsh-active-3333', lastActivity: '2026-12-18T06:00:00Z' },
@@ -201,7 +201,7 @@ test('candidate cards use a three-column layout with a group-type legend', async
   assert.equal(rows.length, 3);
   const subjects = rows.map((row) => row.columns[0].elements[0].content);
   assert.match(subjects[0], /修复登录认证 并更新测试 · Codex · ive-1111/);
-  assert.doesNotMatch(subjects[1], /secretvalue/);
+  assert.doesNotMatch(subjects[1], /fixture-secret/);
   assert.match(subjects[1], /已隐藏敏感行/);
   assert.match(subjects[2], /dsh · ive-3333/);
   assert.ok(subjects.every((content) => content.length <= 120));
@@ -214,7 +214,7 @@ test('candidate cards use a three-column layout with a group-type legend', async
     assert.equal(groupButton.behaviors[0].value.groupType, 'group');
     assert.equal(topicButton.behaviors[0].value.groupType, 'topic');
     assert.match(groupButton.confirm.title.content, /为普通群？/);
-    assert.doesNotMatch(`${groupButton.confirm.title.content}${topicButton.confirm.title.content}`, /secretvalue/);
+    assert.doesNotMatch(`${groupButton.confirm.title.content}${topicButton.confirm.title.content}`, /fixture-secret/);
     assert.ok(index < 2 || groupButton.confirm.text.content.includes('仅接收新通知'));
   }
 });
@@ -322,7 +322,8 @@ test('group names and cockpit topics use validated, bounded titles without stori
   const f = fixture(t, {
     scan: async ({ sessionId }) => ({
       cursor: 1,
-      title: sessionId === 'test-1' ? '解决登录\n故障 /Users/example/private <at id=all></at>' : 'password=private',
+      title:
+        sessionId === 'test-1' ? '解决登录\n故障 /Users/example/private <at id=all></at>' : 'password=fixture-password',
     }),
     transport: {
       createTopicGroup: async (name) => ({ chatId: `chat-${names.push(name)}` }),

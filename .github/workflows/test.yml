@@ -22,4 +22,5 @@ jobs:
       # fail when the committed copy has drifted from the TS sources.
       - run: git diff --exit-code public/js/pure.js
       - run: npx biome check .
+      - run: npm run security:privacy
       - run: npm test

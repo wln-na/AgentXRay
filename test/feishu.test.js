@@ -450,9 +450,9 @@ test('unbind accepts a pasted /sessions row as well as the short handle', async 
     seen: [],
     targets: [
       {
-        id: '34e6c599-0000-4000-8000-000000000001',
+        id: '12345678-0000-4000-8000-000000000001',
         platform: 'codex',
-        sessionId: 'session-a9c1a3ca',
+        sessionId: 'session-a1b2c3d4',
         reply: true,
         cursor: 1,
       },
@@ -472,7 +472,7 @@ test('unbind accepts a pasted /sessions row as well as the short handle', async 
       chat_type: 'p2p',
       message_type: 'text',
       create_time: String(Date.now()),
-      content: JSON.stringify({ text: '/unbind 34e6c599 · codex · a9c1a3ca · 可回复' }),
+      content: JSON.stringify({ text: '/unbind 12345678 · codex · a1b2c3d4 · 可回复' }),
     },
   });
   assert.equal(bridge.status().targets.length, 0);

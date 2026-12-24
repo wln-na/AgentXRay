@@ -27,7 +27,12 @@
     "format": "biome check --write .",
     "prepublishOnly": "node -e \"if (!require('fs').existsSync('frontend/dist/index.html')) { console.error('frontend/dist missing — run npm run build:ui:full'); process.exit(1); }\"",
     "build:pure": "node scripts/build-legacy-pure.mjs",
-    "build:contract": "node scripts/gen-api-types.mjs"
+    "build:contract": "node scripts/gen-api-types.mjs",
+    "hooks:install": "node scripts/install-git-hooks.mjs",
+    "security:privacy": "node scripts/privacy-scan.mjs --worktree",
+    "security:privacy:staged": "node scripts/privacy-scan.mjs --staged",
+    "security:privacy:refs": "node scripts/privacy-scan.mjs --all-public-refs",
+    "security:audit": "npm audit --audit-level=high && npm audit --prefix frontend --audit-level=high"
   },
   "keywords": [
     "ai-agent",

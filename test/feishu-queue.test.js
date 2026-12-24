@@ -230,13 +230,13 @@ test('queued commands cannot survive a changed encryption key, expired retry or 
 
 test('queue card only allows the owner in the originating conversation to cancel once', async () => {
   const f = fixture();
-  await f.send('a', 'password=hunter2 请继续推进上线');
+  await f.send('a', 'password=fixture-password 请继续推进上线');
   await f.send('q', '/queue');
   const { card } = f.cards.find(({ card }) => card.header?.title?.content === '指令状态') || f.cards[0];
   const button = card.body.elements.find((e) => e.tag === 'button');
   assert.ok(button.confirm);
   // The queue card shows a redacted preview, never the secret or full prompt.
-  assert.doesNotMatch(JSON.stringify(card), /hunter2|推进上线/);
+  assert.doesNotMatch(JSON.stringify(card), /fixture-password|推进上线/);
   assert.match(JSON.stringify(card), /已隐藏敏感行/);
   const queueMessageId = String(f.cards.findIndex(({ card }) => card.header?.title?.content === '指令状态') + 1);
   const click = (chat, owner) =>

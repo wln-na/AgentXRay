@@ -123,7 +123,7 @@ test('judge: scores via the configured endpoint, persists, records model + hash'
     await sendJson(base, 'PUT', '/api/settings/llm', {
       baseUrl: `${mock.base}/v1`,
       model: 'mock-model',
-      apiKey: 'sk-mock',
+      apiKey: 'fixture-api-key',
     });
 
     const out = await sendJson(base, 'POST', '/api/evals/judge', {

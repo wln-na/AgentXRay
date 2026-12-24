@@ -143,7 +143,7 @@ test('rewrite goes through a configured OpenAI-compatible endpoint', async () =>
     await sendJson(base, 'PUT', '/api/settings/llm', {
       baseUrl: `${mock.base}/v1`,
       model: 'mock-model',
-      apiKey: 'sk-mock',
+      apiKey: 'fixture-api-key',
     });
 
     const result = await sendJson(base, 'POST', '/api/prompts/rewrite', { text: 'fix the login bug' });
@@ -154,7 +154,7 @@ test('rewrite goes through a configured OpenAI-compatible endpoint', async () =>
     assert.equal(mock.requests.length, 1);
     const req = mock.requests[0];
     assert.equal(req.url, '/v1/chat/completions');
-    assert.equal(req.auth, 'Bearer sk-mock');
+    assert.equal(req.auth, 'Bearer fixture-api-key');
     assert.equal(req.body.model, 'mock-model');
     assert.ok(req.body.messages[0].content.includes('fix the login bug'));
   } finally {
