@@ -2,11 +2,18 @@
 // reuses these with queryClient.fetchQuery so jump-to-session shares the cache.
 
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DirSettings } from '@/api/client';
+import type { DirSettings, SessionListRequest } from '@/api/client';
 import { getSessionDetail, getSessions } from '@/api/client';
-import type { Platform, SessionDetail, SessionMessage, SessionSummary, SessionsPage } from '@/api/types';
-import { getTextContent } from '@/lib/pure';
+import type { Platform, SessionDetail, SessionSummary, SessionsPage } from '@/api/types';
+import { mergeSessionDetailPages } from '@/lib/mergeDetail';
 import { dirForPlatform, useAppStore, useSessionViewSelectors } from '@/store';
+import { ALL_PERIODS, ALL_PROJECTS, type SessionScope } from './navigationScope';
+import { sessionQueryKey } from './sessionQueryKey';
+
+// Existing importers (SessionsView, views/trace/childAgents) keep importing the
+// merge from here; the implementation moved to lib/ so the SSE tail and the
+// node tests share it.
+export { mergeSessionDetailPages };
 
 export interface ListScope {
   platform: Platform;
@@ -19,14 +26,16 @@ export interface ListScope {
 }
 
 export function sessionsListOptions(scope: ListScope) {
-  const { platform, agent, includeArchived, settings, limit, before } = scope;
+  const { platform, agent, includeArchived, settings, limit, before, ...filters } = scope;
+  const dir = dirForPlatform(settings, platform) || undefined;
   return {
     // Prefix ['sessions', platform] per contract; agent/includeArchived affect the result set.
-    queryKey: ['sessions', platform, agent, includeArchived] as const,
+    queryKey: ['sessions', platform, agent, includeArchived, dir] as const,
     // One cursor page (see SessionsPage). The sidebar keeps the accumulated list
     // in local state and appends `before` pages to it.
     queryFn: (): Promise<SessionsPage> =>
       getSessions(platform, {
+        ...filters,
         agent: agent || undefined,
         includeArchived,
         dir: dirForPlatform(settings, platform) || undefined,
@@ -49,11 +58,13 @@ export function useSessionsList() {
   });
 }
 
-/** The first page's summaries only. Convenience for callers that just need the
- *  array (headers, "find selected session"), not the cursor metadata. */
+/** Reuse the sidebar's exact scope and all loaded pages, including older selections. */
 export function useSessionSummaries(): { data: SessionSummary[]; isLoading: boolean } {
-  const query = useSessionsList();
-  return { data: query.data?.sessions ?? EMPTY_SUMMARIES, isLoading: query.isLoading };
+  const query = useSessionsInfinite();
+  return {
+    data: query.data?.pages.flatMap((page) => page.sessions) ?? EMPTY_SUMMARIES,
+    isLoading: query.isLoading,
+  };
 }
 
 const EMPTY_SUMMARIES: SessionSummary[] = [];
@@ -69,29 +80,56 @@ const EMPTY_SUMMARIES: SessionSummary[] = [];
  * `['sessions', platform, agent, includeArchived]` prefix, so a prefix
  * invalidation reaches both caches.
  */
+export function sessionScopeRequest(scope: SessionScope): SessionListRequest {
+  return {
+    project: scope.project === ALL_PROJECTS ? undefined : scope.project,
+    status: scope.status || undefined,
+    year: scope.year === ALL_PERIODS ? undefined : scope.year,
+    month: scope.month === ALL_PERIODS ? undefined : scope.month,
+    time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+}
+
+export function sessionsInfiniteOptions(scope: ListScope, filters: SessionListRequest = {}) {
+  const { platform, agent, includeArchived, settings } = scope;
+  const dir = dirForPlatform(settings, platform) || undefined;
+  return {
+    // Keep the existing prefix for invalidation, with a separate cache for each
+    // directory and complete filter combination. A new scope starts at page 1.
+    queryKey: ['sessions', platform, agent, includeArchived, 'infinite', dir, filters] as const,
+    queryFn: ({ pageParam, signal }: { pageParam: string | null; signal: AbortSignal }) =>
+      getSessions(platform, {
+        ...filters,
+        agent: agent || undefined,
+        includeArchived,
+        dir,
+        limit: scope.limit,
+        before: pageParam ?? undefined,
+        signal,
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage: SessionsPage) => lastPage.page.nextBefore ?? undefined,
+    enabled: platform !== 'openclaw' || !!agent,
+  };
+}
+
 export function useSessionsInfinite() {
   const { platform, agent } = useSessionViewSelectors();
   const includeArchived = useAppStore((s) => s.includeArchived);
   const settings = useAppStore((s) => s.settings);
   const autoRefresh = useAppStore((s) => s.autoRefresh);
+  const scope = useAppStore((s) => s.sessionScope);
+  const searchTerm = useAppStore((s) => s.searchTerm);
+  const searchMatchedIds = useAppStore((s) => s.searchMatchedIds);
   return useInfiniteQuery({
-    queryKey: ['sessions', platform, agent, includeArchived, 'infinite'] as const,
-    queryFn: ({ pageParam }) =>
-      getSessions(platform, {
-        agent: agent || undefined,
-        includeArchived,
-        dir: dirForPlatform(settings, platform) || undefined,
-        // `null` cursor = the newest page; every later page passes the previous
-        // page's `page.nextBefore`.
-        before: pageParam ?? undefined,
-      }),
-    initialPageParam: null as string | null,
-    // The server returns `nextBefore: null` when there is no older page.
-    getNextPageParam: (lastPage) => lastPage.page.nextBefore ?? undefined,
-    enabled: platform !== 'openclaw' || !!agent,
-    // Legacy restartRefreshLoop: poll the list every 5s while auto-refresh is on.
-    // NOTE: an infinite query refetches every loaded page on each poll, so this
-    // costs one list request per loaded page per tick once older pages exist.
+    ...sessionsInfiniteOptions(
+      { platform, agent, includeArchived, settings },
+      {
+        ...sessionScopeRequest(scope),
+        q: searchMatchedIds === null ? searchTerm.trim() || undefined : undefined,
+        ids: searchMatchedIds === null ? undefined : JSON.stringify(searchMatchedIds),
+      }
+    ),
     refetchInterval: autoRefresh ? 5000 : false,
   });
 }
@@ -104,7 +142,7 @@ export function sessionDetailOptions(scope: {
 }) {
   const { platform, sessionId, agent, settings } = scope;
   return {
-    queryKey: ['session', platform, sessionId] as const,
+    queryKey: sessionQueryKey(platform, sessionId, agent, dirForPlatform(settings, platform)),
     queryFn: (): Promise<SessionDetail> =>
       getSessionDetail(platform, sessionId, {
         agent: agent || undefined,
@@ -115,62 +153,12 @@ export function sessionDetailOptions(scope: {
   };
 }
 
-/**
- * Identity used to de-duplicate a message that appears in both the cached detail
- * and a freshly fetched page.
- *
- * Records WITHOUT an `id` are common (codex emits many). The old key was
- * `timestamp|role|toolCallId`, which collides across genuinely different records —
- * merging a full transcript with a 60-message page silently dropped hundreds of
- * them (measured: 2 675 codex messages collapsed to 1 741). Fold in the fields
- * that actually distinguish two id-less records.
- */
-function messageMergeKey(message: SessionMessage): string {
-  if (message.id) return `id:${message.id}`;
-  const text = getTextContent(message.content) || '';
-  return [
-    'noid',
-    message.timestamp || '',
-    message.role || '',
-    message.toolCallId || '',
-    message.toolName || '',
-    text.length,
-    text.slice(0, 64),
-  ].join('|');
-}
-
-export function mergeSessionDetailPages(current: SessionDetail | undefined, next: SessionDetail): SessionDetail {
-  if (!current?.messagePage || !next.messagePage) return next;
-  const seen = new Set<string>();
-  const messages = [...current.messages, ...next.messages].filter((message) => {
-    const key = messageMergeKey(message);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  return {
-    ...next,
-    messages,
-    messagePage: {
-      ...next.messagePage,
-      start: Math.min(current.messagePage.start, next.messagePage.start),
-      end: Math.max(current.messagePage.end, next.messagePage.end),
-      loadedCount: messages.length,
-      hasMoreBefore: current.messagePage.hasMoreBefore || next.messagePage.hasMoreBefore,
-      nextBefore:
-        next.messagePage.start < current.messagePage.start
-          ? next.messagePage.nextBefore
-          : current.messagePage.nextBefore,
-    },
-  };
-}
-
 /** Parent-session detail (summary always shows the parent, even while viewing a child). */
 export function useSessionDetail() {
   const { platform, sessionId, agent, settings } = useSessionViewSelectors();
   const autoRefresh = useAppStore((s) => s.autoRefresh);
   const queryClient = useQueryClient();
-  const queryKey = ['session', platform, sessionId] as const;
+  const queryKey = sessionQueryKey(platform, sessionId, agent, dirForPlatform(settings, platform));
   return useQuery({
     ...sessionDetailOptions({ platform, sessionId, agent, settings }),
     queryKey,
@@ -180,7 +168,12 @@ export function useSessionDetail() {
         dir: dirForPlatform(settings, platform) || undefined,
         limit: 60,
       });
-      return mergeSessionDetailPages(queryClient.getQueryData<SessionDetail>(queryKey), next);
+      // Always merge against the LIVE cache, never the snapshot captured when
+      // this query was created. A session switch used to merge a new platform's
+      // transcript into the previous platform's cached one, and a page fetched
+      // for the new session into an old snapshot — both corrupt the cache
+      // permanently, because the merge result gets stored under the new key.
+      return mergeSessionDetailPages(queryClient.getQueryData<SessionDetail>(queryKey), next, platform);
     },
     // Poll alongside the SSE tail while auto-refresh is on: the transcript
     // self-heals (re-syncs full state, replaces the cache) even if the

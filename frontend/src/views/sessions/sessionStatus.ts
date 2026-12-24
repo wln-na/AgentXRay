@@ -18,7 +18,7 @@
 // caller can still render its own "已归档" badge from the summary.
 
 import type { SessionSummary } from '@/api/types';
-import { LIVE_WINDOW_MS } from '@/lib/live';
+import { ACTIVE_WINDOW_MS, IDLE_AFTER_MS, statusKindOfFacts } from '../../../../lib/session-list-filter.mjs';
 
 import { type SessionFacts, summaryFacts } from './sessionFacts';
 
@@ -28,9 +28,8 @@ export type SessionStatusKind = 'working' | 'needs_follow_up' | 'done' | 'idle';
 export type StatusTone = 'work' | 'need' | 'done' | 'idle';
 
 /** Same window as lib/live: "a record landed recently". Single source of truth. */
-export const ACTIVE_WINDOW_MS = LIVE_WINDOW_MS;
 /** No record for this long reads as idle rather than finished-today. */
-export const IDLE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+export { ACTIVE_WINDOW_MS, IDLE_AFTER_MS };
 
 export const SESSION_STATUS_KINDS: readonly SessionStatusKind[] = ['working', 'needs_follow_up', 'done', 'idle'];
 
@@ -98,14 +97,13 @@ function info(kind: SessionStatusKind, at: number | null, archived: boolean, det
 export function deriveSessionStatus(facts: SessionFacts, now: number = Date.now()): SessionStatusInfo {
   const at = facts.lastActivityAt ?? facts.startedAt;
   const archived = facts.archived;
-  const userCount = facts.userCount;
-  const assistantCount = facts.assistantCount;
   const relative = formatRelativeTime(at, now);
   const lastRole = facts.lastRole;
   const outcome = facts.lastTurnOutcome;
   const hasTurnFacts = lastRole !== null || outcome !== null;
+  const kind = statusKindOfFacts(facts, now);
 
-  if (at !== null && now - at < ACTIVE_WINDOW_MS) {
+  if (kind === 'working') {
     return info('working', at, archived, relative === '刚刚' ? '刚刚有活动' : `${relative}有活动`);
   }
   if (archived) {
@@ -125,17 +123,17 @@ export function deriveSessionStatus(facts: SessionFacts, now: number = Date.now(
     if (outcome === 'empty') {
       return info('needs_follow_up', at, archived, relative ? `${relative}的最后一轮没有产出` : '最后一轮没有产出');
     }
-    if (at !== null && now - at >= IDLE_AFTER_MS) {
+    if (kind === 'idle') {
       return info('idle', at, archived, `${relative}有活动`);
     }
     return info('done', at, archived, relative ? `最后一轮已完成 · ${relative}有活动` : '最后一轮已完成');
   }
 
   // Fallback: adapters that cannot expose turn boundaries — counters only.
-  if (userCount > assistantCount) {
+  if (kind === 'needs_follow_up') {
     return info('needs_follow_up', at, archived, relative ? `${relative}提问，尚未回复` : '尚未回复');
   }
-  if (at !== null && now - at >= IDLE_AFTER_MS) {
+  if (kind === 'idle') {
     return info('idle', at, archived, `${relative}有活动`);
   }
   return info('done', at, archived, relative ? `最近活动 ${relative}` : '');

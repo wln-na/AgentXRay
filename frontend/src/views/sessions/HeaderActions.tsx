@@ -1,25 +1,13 @@
-// 会话头操作区：原来六个同级按钮（改为最早在上 / 更多信息 / 复制恢复命令 / 定位 / 打开 / 导出）
-// 收成两个入口 —— 「打开 ▾」放与"把会话带出去"相关的动作，⋯ 放排序、摘要折叠与导出。
+// Compact session actions: open, locate, resume and export.
 
-import {
-  ChevronDown,
-  ClipboardList,
-  Ellipsis,
-  FileCode2,
-  FileJson,
-  FolderSearch,
-  ListOrdered,
-  Loader2,
-  Rocket,
-  Terminal,
-} from 'lucide-react';
+import { ClipboardList, Ellipsis, FileCode2, FileJson, FolderSearch, Rocket, Terminal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { openSession } from '@/api/client';
 import type { OpenSessionResult, SessionDetail } from '@/api/types';
 import { DEMO } from '@/demo/flag';
-import { dirForPlatform, useAppStore, useSessionViewSelectors } from '@/store';
+import { dirForPlatform, useSessionViewSelectors } from '@/store';
 import type { ExportFormat } from './exports';
 import { runExport } from './exports';
 import { resumeCommand } from './lib';
@@ -27,25 +15,9 @@ import { resumeCommand } from './lib';
 const ACTION_BTN =
   'rounded-full border border-border/70 bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-foreground shadow-soft-sm disabled:cursor-default disabled:opacity-50';
 
-// Platforms whose sessions resume natively in a terminal CLI (open → new window).
-const RESUME_PLATFORM_TITLES: Record<string, string> = {
-  codex: '打开 ChatGPT 应用（codex:// 深链直达会话；应用缺失时回退终端续跑）',
-  'claude-code': '在终端新窗口中恢复此会话（claude --resume）',
-  omp: '在终端新窗口中恢复此会话（omp --resume）',
-  doubao: '打开 Doubao 2 应用（深链直达会话；应用缺失时回退应用启动）',
-  'claude-desktop': '打开 Claude 应用（无会话级深链；应用缺失时回退默认编辑器）',
-  cursor: '打开 Cursor 应用（无会话级深链；应用缺失时回退默认编辑器）',
-  workbuddy: '打开 WorkBuddy 应用（无会话级深链；应用缺失时回退默认编辑器）',
-  trae: '打开 Trae CN 应用（无会话级深链；应用缺失时回退默认编辑器）',
-};
-
 // Mirror of lib/platforms/capabilities.json `open` flag: hermes sessions share
 // a single SQLite store, so "open" has no native target (locate still works).
 const NO_OPEN_PLATFORMS = new Set(['hermes']);
-
-function openTitleFor(platform: string): string {
-  return RESUME_PLATFORM_TITLES[platform] || '用默认应用打开会话日志文件';
-}
 
 /** 菜单项：统一样式，图标可选。 */
 function MenuItem({
@@ -82,10 +54,6 @@ function MenuGroupLabel({ children }: { children: React.ReactNode }) {
       {children}
     </div>
   );
-}
-
-function MenuDivider() {
-  return <div className="my-1 h-px bg-border" />;
 }
 
 /** 点击遮罩 / Esc 关闭的浮层菜单（沿用导出菜单的实现方式，未引入新依赖）。 */
@@ -153,18 +121,8 @@ function Menu({
   );
 }
 
-export function HeaderActions({
-  detail,
-  collapsed,
-  onToggleCollapsed,
-}: {
-  detail: SessionDetail;
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
-}) {
+export function HeaderActions({ detail }: { detail: SessionDetail }) {
   const { platform, sessionId: selectedSessionId, agent: selectedAgent, settings } = useSessionViewSelectors();
-  const msgOrder = useAppStore((s) => s.msgOrder);
-  const setMsgOrder = useAppStore((s) => s.setMsgOrder);
   const [pending, setPending] = useState<'locate' | 'open' | null>(null);
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [copiedExport, setCopiedExport] = useState(false);
@@ -258,94 +216,57 @@ export function HeaderActions({
   }
 
   return (
-    <div className="flex items-center gap-2" data-testid="header-actions">
-      {DEMO ? null : (
-        <Menu
-          label={canOpen ? '打开' : '定位'}
-          title={openDisabled ? '请先选择 OpenClaw agent' : openTitleFor(platform)}
-          testId="header-open-menu"
-          disabled={openDisabled}
-          trigger={(open) => (
-            <>
-              {pending ? <Loader2 className="mr-1 inline h-3.5 w-3.5 animate-spin" /> : null}
-              {canOpen ? '打开' : '定位'}
-              <span className="ml-1 text-[10px]">{open ? '▴' : '▾'}</span>
-            </>
-          )}
-        >
-          {(close) => (
-            <>
-              {canOpen ? (
-                <MenuItem
-                  icon={<Rocket className="h-3.5 w-3.5" />}
-                  testId="open-btn"
-                  disabled={pending !== null}
-                  onClick={() => {
-                    close();
-                    void runOpen('open');
-                  }}
-                >
-                  {pending === 'open' ? '打开中…' : '打开'}
-                </MenuItem>
-              ) : null}
-              <MenuItem
-                icon={<FolderSearch className="h-3.5 w-3.5" />}
-                testId="locate-btn"
-                disabled={pending !== null}
-                onClick={() => {
-                  close();
-                  void runOpen('locate');
-                }}
-              >
-                {pending === 'locate' ? '定位中…' : '在 Finder 中定位'}
-              </MenuItem>
-              {resumeCmd ? (
-                <MenuItem
-                  icon={<Terminal className="h-3.5 w-3.5" />}
-                  testId="resume-btn"
-                  onClick={() => {
-                    close();
-                    void copyResumeCommand();
-                  }}
-                >
-                  {copiedCmd ? '已复制恢复命令' : '复制恢复命令'}
-                </MenuItem>
-              ) : null}
-            </>
-          )}
-        </Menu>
-      )}
-
+    <div className="flex shrink-0 items-center gap-2" data-testid="header-actions">
       <Menu
         label="更多操作"
-        title="更多操作：摘要折叠、消息排序、导出"
+        title="更多操作：原应用、定位与导出"
         testId="header-more-menu"
         width="w-56"
         trigger={() => <Ellipsis className="h-4 w-4" aria-hidden="true" />}
       >
         {(close) => (
           <>
-            <MenuItem
-              icon={<ChevronDown className={collapsed ? 'h-3.5 w-3.5' : 'h-3.5 w-3.5 rotate-180'} />}
-              testId="summary-toggle"
-              onClick={() => {
-                close();
-                onToggleCollapsed();
-              }}
-            >
-              {collapsed ? '更多信息' : '收起信息'}
-            </MenuItem>
-            <MenuItem
-              icon={<ListOrdered className="h-3.5 w-3.5" />}
-              testId="msg-order-toggle"
-              onClick={() => {
-                close();
-                setMsgOrder(msgOrder === 'newest-first' ? 'oldest-first' : 'newest-first');
-              }}
-            >
-              {msgOrder === 'newest-first' ? '改为最早在上' : '改为最新在上'}
-            </MenuItem>
-            <MenuDivider />
+            {!DEMO && (
+              <>
+                <MenuGroupLabel>原应用与文件</MenuGroupLabel>
+                {canOpen ? (
+                  <MenuItem
+                    icon={<Rocket className="h-3.5 w-3.5" />}
+                    testId="open-btn"
+                    disabled={openDisabled || pending !== null}
+                    onClick={() => {
+                      close();
+                      void runOpen('open');
+                    }}
+                  >
+                    {pending === 'open' ? '打开中…' : '在原应用中打开'}
+                  </MenuItem>
+                ) : null}
+                <MenuItem
+                  icon={<FolderSearch className="h-3.5 w-3.5" />}
+                  testId="locate-btn"
+                  disabled={openDisabled || pending !== null}
+                  onClick={() => {
+                    close();
+                    void runOpen('locate');
+                  }}
+                >
+                  {pending === 'locate' ? '定位中…' : '在 Finder 中定位'}
+                </MenuItem>
+                {resumeCmd ? (
+                  <MenuItem
+                    icon={<Terminal className="h-3.5 w-3.5" />}
+                    testId="resume-btn"
+                    onClick={() => {
+                      close();
+                      void copyResumeCommand();
+                    }}
+                  >
+                    {copiedCmd ? '已复制恢复命令' : '复制恢复命令'}
+                  </MenuItem>
+                ) : null}
+              </>
+            )}
             <MenuGroupLabel>导出</MenuGroupLabel>
             {exportEntries.map(([format, label, icon]) => (
               <MenuItem

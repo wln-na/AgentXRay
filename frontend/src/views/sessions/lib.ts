@@ -355,6 +355,7 @@ const USER_CONTEXT_LABELS: Record<string, string> = {
   mentions: '提及对象',
   available_bots: '可用 Agent',
   botmux_reminder: 'Agent 提醒',
+  botmux_routing: 'Botmux 路由',
   botmux_skills: 'Skill 上下文',
   botmux_skills_refresh: 'Skill 更新上下文',
   bridge_context: '桥接上下文',
@@ -393,6 +394,21 @@ function extractOpenClawContext(remaining: string, contexts: UserMessageParts['c
 
 export function splitUserMessageContext(text: string): UserMessageParts {
   const contexts: UserMessageParts['contexts'] = [];
+  // A bridge envelope is a data boundary. User-provided examples of system
+  // tags inside it must not be reclassified as instructions.
+  const envelope = text.match(/<user_message(?:\s[^>]*)?>([\s\S]*?)<\/user_message>/i);
+  if (envelope && envelope.index !== undefined) {
+    const before = text.slice(0, envelope.index);
+    const after = text.slice(envelope.index + envelope[0].length);
+    const outside = extractTaggedContext(`${before}\n${after}`, contexts);
+    if (!outside.trim()) return { input: envelope[1].trim(), contexts };
+    return { input: text, contexts: [] };
+  }
+  if (/<\/?user_message\b/i.test(text)) return { input: text, contexts: [] };
+  // A routing example within free-form prose has no reliable user boundary.
+  if (/<\/?botmux_routing\b/i.test(text) && extractTaggedContext(text, []).trim()) {
+    return { input: text, contexts: [] };
+  }
   let remaining = text;
   const agentsInstructions = /^AGENTS\.md instructions for [^\n]+\n+[\s\S]*$/i;
   if (agentsInstructions.test(remaining.trim())) {
@@ -401,8 +417,6 @@ export function splitUserMessageContext(text: string): UserMessageParts {
   }
   remaining = extractTaggedContext(remaining, contexts);
   remaining = extractOpenClawContext(remaining, contexts);
-  const userMessageWrapper = remaining.trim().match(/^<user_message(?:\s[^>]*)?>([\s\S]*?)<\/user_message>$/i);
-  if (userMessageWrapper) remaining = userMessageWrapper[1];
   const input = remaining.replace(/\n{3,}/g, '\n\n').trim();
   return { input, contexts };
 }
@@ -621,7 +635,7 @@ export function applyMsgFilter(msgs: SessionMessage[], f: MsgFilter): SessionMes
       return (msg.content || []).some((c) => c.type === 'toolCall');
     }
     if (f === 'toolResult') return msg.role === 'toolResult';
-    if (f === 'error') return msg.role === 'toolResult' && msg.isError;
+    if (f === 'error') return msg.role === 'error' || (msg.role === 'toolResult' && msg.isError);
     if (f === 'spawn') {
       if (msg.role === 'toolCall' && msg.toolName === 'sessions_spawn') return true;
       return (msg.content || []).some(isSpawnPart);
@@ -630,15 +644,94 @@ export function applyMsgFilter(msgs: SessionMessage[], f: MsgFilter): SessionMes
   });
 }
 
+/** Why a session matched the nav-bar search — shown as the row's hint line. */
+export type SessionSearchField = 'id' | 'title' | 'message' | 'project' | 'file' | 'slug';
+
+export interface SessionSearchHit {
+  session: SessionSummary;
+  /** First matching field, best first: title > 用户消息 > id > 项目 > slug > 文件。 */
+  field: SessionSearchField;
+  /** Text around the match, for the hint line. */
+  snippet: string;
+}
+
+const SEARCH_FIELD_LABEL: Record<SessionSearchField, string> = {
+  title: '标题',
+  message: '首条消息',
+  id: '会话 ID',
+  project: '项目',
+  slug: '标识',
+  file: '文件',
+};
+
+export function sessionSearchFieldLabel(field: SessionSearchField): string {
+  return SEARCH_FIELD_LABEL[field];
+}
+
+function snippetAround(text: string, keyword: string, radius = 30): string {
+  const idx = text.toLowerCase().indexOf(keyword);
+  if (idx < 0) return text.slice(0, radius * 2);
+  const start = Math.max(0, idx - radius);
+  const end = Math.min(text.length, idx + keyword.length + radius);
+  return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`.replace(/\s+/g, ' ');
+}
+
+/**
+ * Ranked local match over the summaries already loaded in the sidebar.
+ *
+ * Every whitespace-separated keyword must hit at least one field (AND, same as
+ * the backend). Results are ordered by where the hit landed — a title or
+ * first-message hit is far more likely to be what the user means than a UUID
+ * fragment — then by recency, so typing never reorders the list arbitrarily.
+ */
+export function rankSessionHits(sessions: SessionSummary[], term: string): SessionSearchHit[] | null {
+  const keywords = term.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!keywords.length) return null;
+  const hits: Array<SessionSearchHit & { rank: number }> = [];
+  for (const session of sessions) {
+    const fields: Array<[SessionSearchField, string]> = [
+      ['title', session.title || ''],
+      ['message', session.firstUserMessage || ''],
+      ['id', session.id || ''],
+      ['project', session.cwd || ''],
+      ['slug', session.slug || ''],
+      ['file', session.file || ''],
+    ];
+    let best: { field: SessionSearchField; rank: number; snippet: string } | null = null;
+    let matchedAll = true;
+    for (const keyword of keywords) {
+      let keywordField: { field: SessionSearchField; rank: number; snippet: string } | null = null;
+      for (const [field, value] of fields) {
+        if (typeof value !== 'string' || !value.toLowerCase().includes(keyword)) continue;
+        const rank = ['title', 'message', 'id', 'project', 'slug', 'file'].indexOf(field);
+        keywordField = { field, rank, snippet: snippetAround(value, keyword) };
+        break;
+      }
+      if (!keywordField) {
+        matchedAll = false;
+        break;
+      }
+      if (!best || keywordField.rank < best.rank) best = keywordField;
+    }
+    if (!matchedAll || !best) continue;
+    hits.push({ session, field: best.field, snippet: best.snippet, rank: best.rank });
+  }
+  const timeOf = (session: SessionSummary) => {
+    const value = session.timestamp || session.lastActivity;
+    const ms = value ? new Date(value).getTime() : 0;
+    return Number.isNaN(ms) ? 0 : ms;
+  };
+  hits.sort((a, b) => a.rank - b.rank || timeOf(b.session) - timeOf(a.session));
+  return hits.map(({ rank: _rank, ...hit }) => hit);
+}
+
+/**
+ * Back-compat helper: the sessions matching `term`, ranked.
+ * `title`/`cwd`/`slug` are included now, so it is no longer a raw substring filter.
+ */
 export function filterSessionList(sessions: SessionSummary[], term: string): SessionSummary[] {
-  const t = term.trim().toLowerCase();
-  if (!t) return sessions;
-  return sessions.filter(
-    (session) =>
-      session.id.toLowerCase().includes(t) ||
-      session.file.toLowerCase().includes(t) ||
-      (session.firstUserMessage || '').toLowerCase().includes(t)
-  );
+  const hits = rankSessionHits(sessions, term);
+  return hits ? hits.map((hit) => hit.session) : sessions;
 }
 
 /** Terminal command that resumes a session (legacy resumeCmdBtn); null when unsupported. */

@@ -1,225 +1,163 @@
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronDown, Circle, Clock3, ListTodo } from 'lucide-react';
+import { ChevronDown, ListTodo } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { getSessionTaskAnalysis } from '@/api/client';
-import type { Platform, SessionMessage, SessionTaskRecord } from '@/api/types';
-import { formatDurationCompact, parseTimestampMs } from '@/lib/pure';
+import type { Platform, SessionMessage } from '@/api/types';
 import { cn } from '@/lib/utils';
-import { extractTaskTimeline, type SessionTask, type SessionTaskStatus } from './taskTimeline';
+import type { ReaderTurn } from './readerTypes';
+import { silenceSignal, taskSignals } from './taskSignals';
+import { extractTaskTimeline, type SessionTask } from './taskTimeline';
 
-const STATUS_META: Record<SessionTaskStatus, { label: string; className: string }> = {
-  pending: { label: '待开始', className: 'text-muted-foreground' },
-  in_progress: { label: '进行中', className: 'text-sky-700 dark:text-sky-300' },
-  completed: { label: '已完成', className: 'text-emerald-700 dark:text-emerald-300' },
-};
+const STATUS = { pending: '待开始', in_progress: '进行中', completed: '已完成', blocked: '受阻', unknown: '未确认' };
+const SOURCE = { explicit: '原生计划', inferred: '本地推断', llm: 'AI 分析' };
 
-function TaskRow({ task, onJump, now }: { task: SessionTask; onJump: (id: string) => void; now: number }) {
-  const startedAt = parseTimestampMs(task.startedAt);
-  const completedAt = parseTimestampMs(task.completedAt);
-  const elapsed = startedAt === null ? null : Math.max(0, (completedAt ?? now) - startedAt);
-  const meta = STATUS_META[task.status];
-  const statusMessageId = task.statusMessageId;
-
+function TaskRow({ task, active, onJump }: { task: SessionTask; active: boolean; onJump: (id: string) => void }) {
+  const target = task.evidence.find((item) => item.label === '执行阶段') ?? task.evidence.at(-1);
   return (
-    <div className="flex min-w-0 items-center gap-3 border-t border-border/60 py-2.5 first:border-t-0">
-      <span className={cn('shrink-0', meta.className)} title={meta.label}>
-        {task.status === 'completed' ? (
-          <Check className="h-4 w-4" />
-        ) : task.status === 'in_progress' ? (
-          <Clock3 className="h-4 w-4" />
-        ) : (
-          <Circle className="h-3.5 w-3.5" />
-        )}
-      </span>
-      <div className="min-w-0 flex-1">
-        <div
-          className={cn('truncate text-sm', task.status === 'completed' && 'text-muted-foreground')}
-          title={task.title}
-        >
-          {task.title}
-        </div>
-        <div className="mt-0.5 text-[11px] text-muted-foreground">
-          {meta.label}
-          {task.source === 'llm' ? ' · LLM 归类' : ''}
-          {task.source === 'inferred' ? ' · 根据会话轨迹推断' : ''}
-          {elapsed !== null ? ` · ${formatDurationCompact(elapsed)}` : ''}
-        </div>
+    <div
+      aria-current={active ? 'step' : undefined}
+      className={cn(
+        'rounded-md border-l-2 px-2 py-2 text-xs',
+        active ? 'border-primary bg-primary/5' : 'border-transparent'
+      )}
+    >
+      <button
+        type="button"
+        className="line-clamp-2 w-full text-left font-medium leading-5 hover:text-primary"
+        title={`${task.title} · 定位记录`}
+        disabled={!target}
+        onClick={() => target && onJump(target.id)}
+      >
+        {task.title}
+      </button>
+      <div className="flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
+        <span>{SOURCE[task.source]}</span> ·{' '}
+        <span className={task.status === 'blocked' ? 'text-destructive' : undefined}>
+          {task.status === 'completed' ? 'Agent 标记已完成' : STATUS[task.status]}
+        </span>
       </div>
-      {statusMessageId ? (
+      {task.failures.length ? (
         <button
           type="button"
-          className="shrink-0 rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-          title="跳转到这项任务最近一次状态记录"
-          onClick={() => onJump(statusMessageId)}
+          className="text-left text-[11px] text-destructive hover:underline"
+          onClick={() => onJump(task.failures[0])}
         >
-          查看记录
+          期间有 {task.failures.length} 条失败记录，查看证据
         </button>
       ) : null}
+      <details className="mt-1 text-[11px] text-muted-foreground">
+        <summary className="cursor-pointer">依据与定位 · {task.evidence.length} 处</summary>
+        <p className="py-1">{task.reason}</p>
+        <div className="flex flex-wrap gap-1">
+          {task.evidence.map((item, index) => (
+            <button
+              key={`${item.id}-${index}`}
+              type="button"
+              className="rounded bg-secondary px-1.5 py-1 hover:text-primary"
+              onClick={() => onJump(item.id)}
+            >
+              {index + 1} · {item.label}
+            </button>
+          ))}
+        </div>
+      </details>
     </div>
   );
 }
 
-function mapLlmTasks(tasks: SessionTaskRecord[]): SessionTask[] {
-  return tasks.map((task) => ({
-    key: task.key,
-    title: task.title,
-    status: task.status,
-    createdAt: task.createdAt,
-    startedAt: task.startedAt,
-    completedAt: task.completedAt,
-    statusMessageId: task.statusMessageId,
-    source: task.source === 'llm' ? 'llm' : 'inferred',
-    confidence: task.confidence,
-  }));
-}
-
 export function TaskPanel({
   messages,
+  turns,
   platform,
   sessionId,
   agent,
   dir,
   onJump,
+  currentAnchor,
+  partial,
+  liveSince,
 }: {
   messages: SessionMessage[];
+  turns: ReaderTurn[];
   platform: Platform;
   sessionId?: string | null;
   agent?: string;
   dir?: string;
   onJump: (id: string) => void;
+  currentAnchor: string | null;
+  partial: boolean;
+  liveSince: number | null;
 }) {
-  const localTasks = useMemo(() => extractTaskTimeline(messages, platform), [messages, platform]);
   const analysisQuery = useQuery({
     queryKey: ['session-tasks', platform, sessionId || '', agent || '', dir || ''],
     queryFn: () => getSessionTaskAnalysis(platform, sessionId || '', { agent, dir }),
     enabled: !!sessionId,
     staleTime: 5 * 60 * 1000,
-    // A local 7B model may need tens of seconds for a large transcript. Keep
-    // the inferred panel responsive and check for the refined names less often.
-    refetchInterval: (query) => (query.state.data?.classificationPending ? 15_000 : false),
   });
-  const tasks = useMemo(() => {
-    if (analysisQuery.data?.tasks.length && ['llm', 'inferred'].includes(analysisQuery.data.source)) {
-      return mapLlmTasks(analysisQuery.data.tasks);
-    }
-    return localTasks;
-  }, [analysisQuery.data, localTasks]);
-  const [collapsed, setCollapsed] = useState(false);
-  const [showCompleted, setShowCompleted] = useState(false);
-  const [now, setNow] = useState(Date.now());
-
+  const tasks = useMemo(
+    () => extractTaskTimeline(messages, platform, sessionId ? analysisQuery.data?.tasks : undefined, turns),
+    [messages, platform, sessionId, analysisQuery.data, turns]
+  );
+  const signals = useMemo(() => taskSignals(turns), [turns]);
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    if (!tasks.some((task) => task.status === 'in_progress')) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, [tasks]);
-
-  if (!tasks.length) {
-    if (!analysisQuery.isPending) return null;
-    return (
-      <section className="mb-3 rounded-lg border border-border/70 bg-card px-4 py-3" data-testid="task-panel-loading">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <ListTodo className="h-4 w-4 text-muted-foreground" />
-          正在归类会话任务…
-        </div>
-      </section>
-    );
-  }
-
-  const isLlm = analysisQuery.data?.source === 'llm' && tasks.some((task) => task.source === 'llm');
-
-  const groups: Record<SessionTaskStatus, SessionTask[]> = {
-    in_progress: tasks.filter((task) => task.status === 'in_progress'),
-    pending: tasks.filter((task) => task.status === 'pending'),
-    completed: tasks.filter((task) => task.status === 'completed'),
-  };
-  const completedCount = groups.completed.length;
-  const progress = tasks.length ? (completedCount / tasks.length) * 100 : 0;
-
+    if (liveSince === null) return;
+    const clock = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(clock);
+  }, [liveSince]);
+  const silent = silenceSignal(turns.at(-1), liveSince, now);
+  const alerts = silent ? [silent, ...signals] : signals;
+  const [collapsed, setCollapsed] = useState(false);
   return (
-    <section className="mb-3 rounded-lg border border-border/70 bg-card px-4 py-3" data-testid="task-panel">
-      <div className="flex flex-wrap items-center gap-2">
+    <section className="app-surface shrink-0 px-3 py-3" data-testid="task-panel">
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 text-sm font-semibold"
+        aria-expanded={!collapsed}
+        onClick={() => setCollapsed(!collapsed)}
+      >
         <ListTodo className="h-4 w-4 text-muted-foreground" />
-        <h3 className="text-sm font-semibold">任务进度</h3>
-        <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] text-muted-foreground">{tasks.length}</span>
-        <span
-          className="text-[11px] text-muted-foreground"
-          title={isLlm ? '任务由 LLM 根据多条用户消息、执行轮次和工具轨迹归类' : '来自会话中的结构化任务记录'}
-        >
-          {analysisQuery.isFetching && !analysisQuery.isPending
-            ? '正在更新'
-            : analysisQuery.data?.classificationPending
-              ? 'LLM 分类中'
-              : isLlm
-                ? 'LLM 归类'
-                : tasks.some((task) => task.source === 'inferred')
-                  ? '轨迹兜底'
-                  : '任务记录'}
-        </span>
-        <span className="ml-auto text-[11px] text-muted-foreground">
-          {completedCount} / {tasks.length} 已完成
-        </span>
-        <button
-          type="button"
-          className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-          aria-label={collapsed ? '展开任务面板' : '折叠任务面板'}
-          title={collapsed ? '展开任务面板' : '折叠任务面板'}
-          onClick={() => setCollapsed((value) => !value)}
-        >
-          <ChevronDown className={cn('h-4 w-4 transition-transform', collapsed && '-rotate-90')} />
-        </button>
-      </div>
+        任务进度 <span className="text-xs font-normal text-muted-foreground">{tasks.length} 项</span>
+        <ChevronDown className={cn('ml-auto h-4 w-4', collapsed && '-rotate-90')} />
+      </button>
       {!collapsed ? (
         <>
-          <div
-            className="mt-2 h-1 overflow-hidden rounded-full bg-secondary"
-            role="progressbar"
-            aria-label="任务完成进度"
-            aria-valuemin={0}
-            aria-valuemax={tasks.length}
-            aria-valuenow={completedCount}
-          >
-            <div className="h-full rounded-full bg-emerald-600 transition-[width]" style={{ width: `${progress}%` }} />
-          </div>
-          {groups.in_progress.length ? (
-            <div className="mt-2.5">
-              <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
-                进行中 <span className="font-normal text-muted-foreground">{groups.in_progress.length}</span>
-              </div>
-              {groups.in_progress.map((task) => (
-                <TaskRow key={task.key} task={task} onJump={onJump} now={now} />
+          {partial ? <p className="mt-2 text-[11px] text-muted-foreground">计划和异常仅覆盖已加载的记录。</p> : null}
+          {alerts.length ? (
+            <div className="mt-2 space-y-2 rounded-md bg-amber-500/10 p-2">
+              <div className="text-xs font-semibold">需留意的记录</div>
+              {alerts.map((event) => (
+                <button
+                  type="button"
+                  key={`${event.kind}:${event.anchor}`}
+                  className="block text-left text-xs hover:underline"
+                  onClick={() => onJump(event.anchor)}
+                >
+                  {event.label}
+                  <span className="block text-[10px] text-muted-foreground">
+                    {event.start !== null ? new Date(event.start).toLocaleString() : '时间未知'} 至{' '}
+                    {event.end !== null ? new Date(event.end).toLocaleTimeString() : '时间未知'} · 查看记录
+                  </span>
+                </button>
               ))}
             </div>
           ) : null}
-          {groups.pending.length ? (
-            <div className="mt-2.5">
-              <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold text-muted-foreground">
-                待开始 <span className="font-normal">{groups.pending.length}</span>
-              </div>
-              {groups.pending.map((task) => (
-                <TaskRow key={task.key} task={task} onJump={onJump} now={now} />
+          {tasks.length ? (
+            <div className="mt-2 divide-y divide-border/60">
+              {tasks.map((task) => (
+                <TaskRow
+                  task={task}
+                  key={task.key}
+                  active={!!currentAnchor && task.activeAt.has(currentAnchor)}
+                  onJump={onJump}
+                />
               ))}
             </div>
-          ) : null}
-          {completedCount ? (
-            <div className="mt-2.5">
-              <button
-                type="button"
-                className="flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 dark:text-emerald-300"
-                onClick={() => setShowCompleted((value) => !value)}
-              >
-                <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', !showCompleted && '-rotate-90')} />
-                已完成 {completedCount}
-              </button>
-              {showCompleted ? (
-                <div className="mt-1">
-                  {groups.completed.map((task) => (
-                    <TaskRow key={task.key} task={task} onJump={onJump} now={now} />
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
+          ) : (
+            <p className="py-3 text-xs text-muted-foreground">
+              {analysisQuery.isFetching ? '正在读取本地任务…' : '尚无可识别的任务记录。'}
+            </p>
+          )}
         </>
       ) : null}
     </section>
