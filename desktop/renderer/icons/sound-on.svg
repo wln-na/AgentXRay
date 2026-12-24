@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">
+  <title>声音开启</title>
+  <defs>
+    <linearGradient id="speaker" x1="4" y1="6" x2="13" y2="19" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#d1fae5"/>
+      <stop offset="1" stop-color="#6ee7b7"/>
+    </linearGradient>
+  </defs>
+  <path d="M10.6 5.1 6.7 8.5H4.2A1.2 1.2 0 0 0 3 9.7v4.6a1.2 1.2 0 0 0 1.2 1.2h2.5l3.9 3.4a.85.85 0 0 0 1.4-.65V5.75a.85.85 0 0 0-1.4-.65Z" fill="url(#speaker)" stroke="#047857" stroke-width="1.7" stroke-linejoin="round"/>
+  <path d="M15.3 8.5a5 5 0 0 1 0 7" stroke="#059669" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M18.4 5.6a9.2 9.2 0 0 1 0 12.8" stroke="#34b68a" stroke-width="1.8" stroke-linecap="round"/>
+</svg>

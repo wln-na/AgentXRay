@@ -9,7 +9,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { clampIntervalMs, validatePetIgnore } = require('../lib/routes/pet');
+const { clampIntervalMs, stateKey, validatePetIgnore } = require('../lib/routes/pet');
 
 test('clampIntervalMs falls back to the default when the value is absent', () => {
   assert.equal(clampIntervalMs(undefined), 2000);
@@ -75,6 +75,31 @@ test('clampIntervalMs is exposed without breaking the mount function export', ()
   const mount = require('../lib/routes/pet');
   assert.equal(typeof mount, 'function', 'module export must stay the route mounter');
   assert.equal(typeof mount.clampIntervalMs, 'function');
+});
+
+test('stateKey changes when waiting_input receives a new voice message', () => {
+  const base = {
+    state: 'waiting_input',
+    platform: 'codex',
+    sessionId: 's1',
+    agent: null,
+    title: null,
+    platformLabel: 'Codex',
+    bubble: '需要你的输入',
+    activeCount: 1,
+    sessions: [
+      {
+        state: 'waiting_input',
+        platform: 'codex',
+        sessionId: 's1',
+        voice: { messageId: 'm1', timestamp: '2026-11-17T00:00:00Z', text: '第一条回复' },
+      },
+    ],
+  };
+  const next = structuredClone(base);
+  next.sessions[0].voice.messageId = 'm2';
+  next.sessions[0].voice.text = '第二条回复';
+  assert.notEqual(stateKey(base), stateKey(next));
 });
 
 test('mountPetRoutes registers GET /api/pet/state and the ignore endpoints', () => {

@@ -5,6 +5,8 @@
 //
 // 暴露面（window.pet）：
 //   getInfo()                  → Promise<{host,port,geom,grid,states,skin,debug}>
+//   onWorkItems(cb)           → off()   // 有序事项显示快照
+//   openWorkItem({workItemId}) → Promise // 进入注意力对应事项
 //   openSession({platform,sessionId,agent}) → Promise<OpenSessionResult>   // N1：只跳转，永不回复
 //   ignoreSession({platform,sessionId,agent,durationMs?}) → Promise        // 忽略该会话（气泡不再提醒）
 //   setInteractive(bool)       → Promise<true>                             // pointer 是否在热区
@@ -15,17 +17,24 @@
 //   onFullscreen(cb)           → off()   // pet:fullscreen {hidden}
 //   onVisible(cb)              → off()   // pet:visible {visible, reason}（用户主动隐藏/显示）
 //   onOpenResult(cb)           → off()   // pet:open-result（短暂气泡反馈）
+//   getVoice()                 → Promise<{enabled, catalog}>               // 当前语音总开关 + 音色表
+//   setVoice(enabled)          → Promise<{enabled}>                        // 写回服务端共享开关
+//   speak(text)                → Promise<{ok, reason?}>                    // 主进程合成并播放（含回落）
 
 const { contextBridge, ipcRenderer } = require('electron');
 
 const ALLOWED_PUSH = new Set([
   'pet:state',
+  'pet:work-items',
   'pet:status',
   'pet:fullscreen',
   'pet:visible',
   'pet:open-result',
   'pet:geom',
   'pet:drag-cancel',
+  'pet:voice',
+  'pet:voice-speak',
+  'pet:voice-stop',
 ]);
 
 function subscribe(channel, cb) {
@@ -37,6 +46,8 @@ function subscribe(channel, cb) {
 
 contextBridge.exposeInMainWorld('pet', {
   getInfo: () => ipcRenderer.invoke('pet:get-info'),
+  openWorkItem: (payload) => ipcRenderer.invoke('pet:open-work-item', payload),
+  onWorkItems: (cb) => subscribe('pet:work-items', cb),
   openSession: (payload) => ipcRenderer.invoke('pet:open-session', payload),
   ignoreSession: (payload) => ipcRenderer.invoke('pet:ignore-session', payload),
   setInteractive: (value) => ipcRenderer.invoke('pet:set-interactive', !!value),
@@ -50,4 +61,11 @@ contextBridge.exposeInMainWorld('pet', {
   onFullscreen: (cb) => subscribe('pet:fullscreen', cb),
   onVisible: (cb) => subscribe('pet:visible', cb),
   onOpenResult: (cb) => subscribe('pet:open-result', cb),
+  onVoice: (cb) => subscribe('pet:voice', cb),
+  onVoiceSpeak: (cb) => subscribe('pet:voice-speak', cb),
+  onVoiceStop: (cb) => subscribe('pet:voice-stop', cb),
+  reportVoicePlayback: (payload) => ipcRenderer.invoke('pet:voice-playback-ack', payload),
+  getVoice: () => ipcRenderer.invoke('pet:voice-get'),
+  setVoice: (value) => ipcRenderer.invoke('pet:voice-set', !!value),
+  speak: (text) => ipcRenderer.invoke('pet:voice-speak', typeof text === 'string' ? text : ''),
 });

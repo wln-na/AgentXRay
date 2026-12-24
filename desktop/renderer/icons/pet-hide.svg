@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">
+  <title>隐藏宠物</title>
+  <defs>
+    <linearGradient id="eye" x1="6" y1="5" x2="18" y2="19" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#d1fae5"/>
+      <stop offset="1" stop-color="#a7f3d0"/>
+    </linearGradient>
+  </defs>
+  <path d="M2.4 11.6C4.6 7.5 8 5.5 12 5.5s7.4 2 9.6 6.1a.8.8 0 0 1 0 .8C19.4 16.5 16 18.5 12 18.5s-7.4-2-9.6-6.1a.8.8 0 0 1 0-.8Z" fill="url(#eye)" stroke="#047857" stroke-width="1.7" stroke-linejoin="round"/>
+  <circle cx="12" cy="12" r="3" fill="#ecfdf5" stroke="#059669" stroke-width="1.7"/>
+  <path d="m3.5 3.5 17 17" stroke="#ecfdf5" stroke-width="4.6" stroke-linecap="round"/>
+  <path d="m3.5 3.5 17 17" stroke="#047857" stroke-width="1.8" stroke-linecap="round"/>
+</svg>

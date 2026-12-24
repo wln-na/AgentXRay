@@ -56,12 +56,16 @@ test('渲染层订阅的每个推送通道都在 preload 白名单里', () => {
   const subscribed = matchAll(rendererSrc, /window\.pet\.(on[A-Z]\w*)\(/g);
   const map = {
     onState: 'pet:state',
+    onWorkItems: 'pet:work-items',
     onGeom: 'pet:geom',
     onDragCancel: 'pet:drag-cancel',
     onStatus: 'pet:status',
     onFullscreen: 'pet:fullscreen',
     onVisible: 'pet:visible',
     onOpenResult: 'pet:open-result',
+    onVoice: 'pet:voice',
+    onVoiceSpeak: 'pet:voice-speak',
+    onVoiceStop: 'pet:voice-stop',
   };
   for (const fn of subscribed) {
     assert.ok(bridge.includes(fn), `window.pet.${fn} 未暴露`);
@@ -102,4 +106,27 @@ test('点击穿透与截屏保护开关仍在主进程（渲染层不得直接�
   );
   assert.ok(/setIgnoreMouseEvents\(/.test(mainSrc));
   assert.equal(/setIgnoreMouseEvents\(/.test(rendererSrc), false);
+});
+
+// 桌宠和浏览器共用一个语音开关（服务端 ~/.agentxray/voice.json）。只在启动时拉一次
+// 的话，浏览器改完必须重启桌宠才生效——这是一条真实的跨界面同步缺口，用源码契约守住。
+test('语音开关在主进程启动后持续对账（不只是启动读一次）', () => {
+  // 只看启动流程里的调用点：函数定义本身也叫 startVoiceSync()，宽松匹配等于没测。
+  assert.ok(
+    /await hydrateVoice\(\);\s*\n\s*startVoiceSync\(\);/.test(mainSrc),
+    '启动流程里应当在 hydrateVoice 之后装上对账定时器'
+  );
+  assert.ok(/stopVoiceSync\(\);/.test(mainSrc), '退出时应当停掉对账定时器');
+  assert.ok(/clearInterval\(voiceSyncTimer\)/.test(mainSrc), '停定时器要真的 clearInterval');
+  assert.ok(
+    /async function syncVoice\(\)/.test(mainSrc) && /getSettings\(\)/.test(mainSrc),
+    'syncVoice 必须真的重新读服务端'
+  );
+  // 本地刚点完按钮、PUT 还在飞的时候不能被一次陈旧的 GET 覆盖回去。
+  const setHandler = mainSrc.slice(mainSrc.indexOf("ipcMain.handle('pet:voice-set'"));
+  assert.ok(
+    setHandler.indexOf('voiceWriteInFlight = true') < setHandler.indexOf('setEnabled('),
+    '写开关必须先把 voiceWriteInFlight 置位，再发 PUT'
+  );
+  assert.ok(/if \(voiceWriteInFlight\) return;/.test(mainSrc), '对账期间要跳过与本地写入的竞争');
 });

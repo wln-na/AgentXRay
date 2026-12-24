@@ -3,7 +3,7 @@
 // · 绘制优先级：皮肤帧（PetSpriteRenderer）→ Codex 矢量吉祥物（CodexPet，默认外观）
 //   → 内置像素动画（PetPixel，兜底，绝不画空白）。
 // · pointer 命中：CodexPet.hotTest()（矢量）或 PetPixel.hotZone()（像素）→ window.pet.setInteractive(bool)。
-// · 点击 → window.pet.openSession()（N1：只跳转，永不回复 agent）。
+// · 点击事项卡片 → openWorkItem()；点击宠物 → openSession()（只跳转）。
 // · 鼠标左键按住拖拽 → window.pet.drag({phase})（移动窗口由主进程按屏幕光标增量完成；
 //   位移超阈值才算拖拽，原地点击仍是「跳回会话」）。
 // · 宠物左脚边的「隐藏」按钮（鼠标进入窗口时淡入）→ window.pet.toggleVisible(false)；
@@ -14,6 +14,13 @@
 (() => {
   const canvas = document.getElementById('pet-canvas');
   const ctx = canvas.getContext('2d');
+  // 本地 SVG 只加载一次；帧循环复用已解码图片，避免重复解析路径。
+  const controlIcons = {};
+  for (const name of ['pet-hide', 'sound-on', 'sound-off']) {
+    const image = new Image();
+    image.src = `icons/${name}.svg`;
+    controlIcons[name] = image;
+  }
 
   const GRID = 16;
   let CELL = 6;
@@ -40,21 +47,28 @@
     activeCount: 0,
     sessions: [],
   };
+  let workItemSnapshot = { revision: -1, items: [] };
   let toast = null;
+  let voiceNotice = null;
   let wantInteractive = false;
   let dragging = false;
   let suppressClickUntil = 0;
   const pointer = { x: -9999, y: -9999 };
-  // 会话卡片展开态与命中区域（每帧由绘制函数回填）。
+  // 事项卡片展开态与命中区域（每帧由绘制函数回填）。
   let expanded = false;
+  let codexHot = null;
   let winTall = false; // 窗口是否处于加高态（有气泡内容时加高，与 expanded 布局开关解耦）
   let lastTallRequestAt = 0; // 上次窗口高度请求时间（长高失败的冷却重试用）
-  let cardRects = []; // { x, y, w, h, session }
-  let dismissRects = []; // 展开态每张卡片的「×」忽略按钮命中区 { x, y, w, h, session }
+  let cardRects = []; // { x, y, w, h, item }
   let expandButtonRect = null; // { x, y, w, h }
   // 隐藏按钮：鼠标进入窗口时淡入，命中区随透明度设置（不可见时不可点，避免误触）。
   let hideButtonRect = null; // { x, y, w, h, cx, cy }
   let hideButtonAlpha = 0;
+  // 语音总开关常驻显示，圆形背景与图标共用完整命中区。
+  let voiceButtonRect = null; // { x, y, w, h, cx, cy }
+  let voiceButtonAlpha = 0;
+  let voiceEnabled = false;
+  let voiceTogglePending = false;
   let geomLockUntil = 0; // 收到 pet:geom 后锁定高度自愈的截止时间（避开 setBounds 后的 innerHeight 滞后）
 
   function applyGeom(geom, grid) {
@@ -111,119 +125,130 @@
   function fitText(text, font, maxWidth) {
     ctx.font = font;
     if (ctx.measureText(text).width <= maxWidth) return text;
-    let t = text;
-    while (t.length > 1 && ctx.measureText(`${t}…`).width > maxWidth) t = t.slice(0, -1);
-    return `${t}…`;
+    const chars = Array.from(text);
+    while (chars.length && ctx.measureText(`${chars.join('')}…`).width > maxWidth) chars.pop();
+    return chars.length ? `${chars.join('')}…` : '';
   }
 
-  // 画一张白色胶囊卡片：上行标题（加粗深色），下行「[平台] 状态」（灰色）。
-  // 返回命中矩形 {x,y,w,h}。
+  // 提示文字最多两行，按 Unicode 码点测宽，避免截断代理对。
+  /** @param {string} text @param {string} font @param {number} maxWidth @returns {string[]} */
+  function wrapText(text, font, maxWidth) {
+    const chars = Array.from(String(text).replace(/\s+/g, ' ').trim());
+    const lines = [];
+    ctx.font = font;
+    let line = '';
+    while (chars.length) {
+      const char = chars[0];
+      if (line && ctx.measureText(line + char).width > maxWidth) break;
+      line += chars.shift();
+    }
+    lines.push(line);
+    if (chars.length) lines.push(fitText(chars.join(''), font, maxWidth));
+    return lines;
+  }
+
+  // 平台与状态放在顶部，标题和两行提示分开，避免平台名挤占提示空间。
   const BUBBLE = window.PetBubbleLayout.BUBBLE_LAYOUT;
+  const ITEM_KINDS = {
+    needs_follow_up: '待跟进',
+    unfinished_task: '未完成',
+    blocked: '阻塞',
+    attention_conflict: '注意力冲突',
+  };
+  const ITEM_PRIORITIES = {
+    critical: { label: '紧急', ink: '#dc2626', tint: '#fef2f2' },
+    high: { label: '高', ink: '#a16207', tint: '#fffbeb' },
+    medium: { label: '中', ink: '#2563eb', tint: '#eff6ff' },
+    low: { label: '低', ink: '#64748b', tint: '#f1f5f9' },
+  };
 
   function drawCard(card, bubbleX, y, opts = {}) {
     const titleFont = `600 ${BUBBLE.titleFontSize}px -apple-system, "PingFang SC", system-ui, sans-serif`;
     const subFont = `${BUBBLE.subtitleFontSize}px -apple-system, "PingFang SC", system-ui, sans-serif`;
     const padX = BUBBLE.paddingX;
-    const maxW = GEOM.w - 6;
+    const maxW = GEOM.w - 16;
 
-    // 忽略按钮只出现在展开态的可点卡片上；为它预留右侧空间，文字截断宽度相应收窄，
-    // 保证「×」永远不与标题/副标题重叠。
-    const dismissable = opts.dismissable === true;
-    const btnSpace = dismissable ? BUBBLE.dismissButtonRadius * 2 + BUBBLE.dismissButtonMargin * 2 : 0;
-    const textMaxW = Math.max(40, maxW - padX * 2 - btnSpace);
-
-    const titleText = card.title || null;
-    const subText = card.platformLabel ? `[${card.platformLabel}] ${card.bubble || ''}` : card.bubble || '';
-
-    const sub = fitText(subText, subFont, textMaxW);
-    ctx.font = subFont;
-    const subW = ctx.measureText(sub).width;
-    let title = null;
-    let titleW = 0;
-    if (titleText) {
-      title = fitText(titleText, titleFont, textMaxW);
-      ctx.font = titleFont;
-      titleW = ctx.measureText(title).width;
-    }
-
-    const minW = padX * 2 + btnSpace;
-    const w = Math.max(minW, Math.min(maxW, Math.max(subW, titleW) + padX * 2));
+    const textMaxW = Math.max(40, maxW - padX * 2);
+    const titleText = card.title || '提示';
+    const subText = String(card.reason || card.bubble || '暂无新消息');
+    const state = ITEM_PRIORITIES[card.priority] || { label: '提示', ink: '#64748b', tint: '#f1f5f9' };
+    const w = maxW;
+    const title = fitText(titleText, titleFont, textMaxW);
+    const lines = wrapText(subText, subFont, textMaxW);
     const h = BUBBLE.cardHeight;
-    const r = h / 2; // 胶囊形
-    const x = Math.max(3, Math.min(GEOM.w - w - 3, bubbleX - w / 2));
+    const r = 14;
+    const x = Math.max(8, Math.min(GEOM.w - w - 8, bubbleX - w / 2));
+    const hovered = !!card.work_item_id && inRect(pointer, { x, y, w, h });
 
     // 每张卡片都带灰色阴影 + 灰色描边：叠层/展开时相邻气泡边界清晰可辨。
     ctx.save();
-    ctx.shadowColor = 'rgba(100, 116, 139, 0.4)';
-    ctx.shadowBlur = 8;
-    ctx.shadowOffsetY = 2;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.12)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 3;
+    ctx.fillStyle = hovered ? '#f8fafc' : '#ffffff';
     roundRect(x, y, w, h, r);
     ctx.fill();
     ctx.restore();
-    ctx.strokeStyle = 'rgba(107, 114, 128, 0.55)';
+    ctx.strokeStyle = hovered ? 'rgba(100, 116, 139, 0.5)' : 'rgba(148, 163, 184, 0.32)';
     ctx.lineWidth = 1;
     roundRect(x + 0.5, y + 0.5, w - 1, h - 1, r - 0.5);
     ctx.stroke();
 
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    if (title) {
+    ctx.font = '500 10px -apple-system, "PingFang SC", system-ui, sans-serif';
+    ctx.fillStyle = '#64748b';
+    const metaMaxW = Math.max(0, textMaxW - 84);
+    const metaY = opts.stackBelow ? h - 13 : 13;
+    ctx.fillText(
+      fitText(
+        card.work_item_id
+          ? `${ITEM_KINDS[card.kind] || card.kind} · ${card.platform === 'multi' ? '多平台' : card.platform}`
+          : '桌宠提示',
+        ctx.font,
+        metaMaxW
+      ),
+      x + padX,
+      y + metaY
+    );
+    const chipW = ctx.measureText(state.label).width + 14;
+    const chipX = x + w - padX - chipW;
+    ctx.fillStyle = state.tint;
+    roundRect(chipX, y + metaY - 8, chipW, 16, 8);
+    ctx.fill();
+    ctx.fillStyle = state.ink;
+    ctx.fillText(state.label, chipX + 7, y + metaY);
+    if (!opts.summaryOnly) {
       ctx.font = titleFont;
-      ctx.fillStyle = '#1f2937';
+      ctx.fillStyle = '#1e293b';
       ctx.fillText(title, x + padX, y + BUBBLE.titleTextY);
       ctx.font = subFont;
-      ctx.fillStyle = '#9ca3af';
-      ctx.fillText(sub, x + padX, y + BUBBLE.subtitleTextY);
-    } else {
-      ctx.font = subFont;
-      ctx.fillStyle = '#1f2937';
-      ctx.fillText(sub, x + padX, y + h / 2 + 0.5);
+      ctx.fillStyle = '#475569';
+      lines.forEach((line, index) => {
+        ctx.fillText(line, x + padX, y + BUBBLE.subtitleTextY + index * BUBBLE.subtitleLineHeight);
+      });
     }
 
-    const rect = { x, y, w, h };
-    if (dismissable) {
-      const b = window.PetBubbleLayout.dismissButtonRect(rect);
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(b.cx, b.cy, b.r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.98)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(107, 114, 128, 0.5)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      const s = b.r * 0.5;
-      ctx.strokeStyle = '#6b7280';
-      ctx.lineWidth = 1.6;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(b.cx - s, b.cy - s);
-      ctx.lineTo(b.cx + s, b.cy + s);
-      ctx.moveTo(b.cx + s, b.cy - s);
-      ctx.lineTo(b.cx - s, b.cy + s);
-      ctx.stroke();
-      ctx.restore();
-      rect.dismiss = b;
-    }
-    return rect;
+    return { x, y, w, h };
   }
 
   // 叠层气泡（类 Codex 桌宠）：
-  //  · 收起：最多 3 张重叠（每张下移 20px 露出底行），胜出会话在最前。
-  //  · 展开：卡片逐张分开排列，每张可点击跳对应会话；下方圆形箭头按钮收起。
+  //  · 收起：最多 3 张重叠，优先事项在最前。
+  //  · 展开：按接口顺序逐张排列，可点击对应事项；下方圆形箭头按钮收起。
   const BUBBLE_STACK_STEP = BUBBLE.collapsedStackStep;
   const BUBBLE_MAX_COLLAPSED = BUBBLE.maxCollapsed;
   const BUBBLE_MAX_EXPANDED = BUBBLE.maxExpanded;
   const CARD_H = BUBBLE.cardHeight;
   const CARD_GAP = BUBBLE.expandedCardGap;
 
+  /** @returns {number} */
+  function expandedCardLimit() {
+    const available = GEOM.h - GEOM.petH - 14;
+    return Math.max(1, Math.min(BUBBLE_MAX_EXPANDED, Math.floor((available + CARD_GAP) / (CARD_H + CARD_GAP))));
+  }
+
   function bubbleList() {
-    const sessions = Array.isArray(petState.sessions) ? petState.sessions : [];
-    if (sessions.length) {
-      return sessions.slice(0, expanded ? BUBBLE_MAX_EXPANDED : BUBBLE_MAX_COLLAPSED);
-    }
-    // 无会话列表数据时的兜底单卡。
-    return [{ title: petState.title, platformLabel: petState.platformLabel, bubble: petState.bubble }];
+    return workItemSnapshot.items.slice(0, expanded ? expandedCardLimit() : BUBBLE_MAX_COLLAPSED);
   }
 
   // 向下气泡模式里宠物贴窗口顶部，脚底线（徽标挂点）在窗口内的 y。
@@ -233,27 +258,34 @@
 
   function drawBubbles(bubbleX, anchorY, now) {
     cardRects = [];
-    dismissRects = [];
     const activeToast = toast && toast.until > now ? toast.text : null;
-    if (!activeToast && currentState === 'idle') return; // idle 不打扰
+    const activeVoiceNotice = voiceNotice && voiceNotice.until > now ? voiceNotice.text : null;
+    if (!activeToast && !activeVoiceNotice && workItemSnapshot.items.length === 0) return;
 
     // 窗口还没长高（刚请求长高、等几何同步回来）：先不画卡片，避免闪现在窗口顶部。
     if (GEOM.h <= GEOM.petH + 1) return;
 
-    if (activeToast) {
+    if (activeToast && !activeVoiceNotice) {
       // toast 锚定在宠物旁边：向上模式贴头顶上方，向下模式贴脚底下方。
       const ty = GEOM.bubbleBelow
         ? Math.min(GEOM.h - CARD_H - 2, petAnchorBelow() + 6)
         : Math.max(4, anchorY != null ? anchorY - 6 - CARD_H : 2);
       const rect = drawCard({ bubble: activeToast }, bubbleX, ty);
-      cardRects.push({ ...rect, session: null });
+      cardRects.push({ ...rect, item: null });
       return;
     }
 
     const list = bubbleList();
-    // 步长：展开 = 卡片完全分开（48 + 12px）；收起 = 重叠叠层（20px 露出底行）。
-    // 两种形态都从宠物头顶向上生长：最下面的卡离宠物最近（最新的胜出会话）。
-    const step = expanded ? CARD_H + CARD_GAP : BUBBLE_STACK_STEP;
+    if (activeVoiceNotice) {
+      const notices = [{ title: '语音提示', bubble: activeVoiceNotice }];
+      if (activeToast) notices.push({ bubble: activeToast });
+      list.unshift(...notices);
+      list.splice(expandedCardLimit());
+    }
+    // Endpoint order is authoritative. Only reverse the collapsed paint order
+    // so the first item stays in front; expanded cards read top to bottom.
+    if (!expanded && !activeVoiceNotice) list.reverse();
+    const step = expanded || activeVoiceNotice ? CARD_H + CARD_GAP : BUBBLE_STACK_STEP;
     list.forEach((card, i) => {
       // 无宠物锚点（像素兜底）时退回顶部排列；有锚点则贴宠物头顶向上生长。
       const y = window.PetBubbleLayout.bubbleStackY({
@@ -263,20 +295,22 @@
         height: GEOM.h,
         cardHeight: CARD_H,
         step,
-        index: i,
+        index: GEOM.bubbleBelow && (expanded || activeVoiceNotice) ? list.length - 1 - i : i,
         listLength: list.length,
       });
-      const rect = drawCard(card, bubbleX, y, { dismissable: expanded && !!card.platform });
-      cardRects.push({ ...rect, session: card.platform ? card : null });
-      if (rect.dismiss) dismissRects.push({ ...rect.dismiss, session: card.platform ? card : null });
+      const summaryOnly = !expanded && !activeVoiceNotice && i < list.length - 1;
+      const rect = drawCard(card, bubbleX, y, {
+        summaryOnly,
+        stackBelow: summaryOnly && GEOM.bubbleBelow,
+      });
+      cardRects.push({ ...rect, item: card.work_item_id ? card : null });
     });
   }
 
-  // 展开/收起按钮：宠物下方白色圆形箭头（≥2 个会话时出现）。
+  // 展开/收起按钮：与声音、隐藏按钮共用圆形底板（≥2 个事项时出现）。
   function drawExpandButton() {
     expandButtonRect = null;
-    const sessions = Array.isArray(petState.sessions) ? petState.sessions : [];
-    if (sessions.length < 2) return;
+    if (workItemSnapshot.items.length < 2) return;
     const r = window.PetBubbleLayout.BUBBLE_LAYOUT.expandButtonRadius;
     const badge = window.PetBubbleLayout.badgeCenter({
       width: GEOM.w,
@@ -288,18 +322,13 @@
     const cx = center.x;
     const cy = center.y;
 
-    ctx.save();
-    ctx.shadowColor = 'rgba(15, 23, 42, 0.2)';
-    ctx.shadowBlur = 8;
-    ctx.shadowOffsetY = 1;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.97)';
-    ctx.fill();
-    ctx.restore();
+    expandButtonRect = window.PetBubbleLayout.circleRect(center, r);
+    const hovered = inRect(pointer, expandButtonRect);
+    drawIconButtonSurface(center, r, { active: true, hovered, alpha: 1 });
+    if (hovered) canvas.title = expanded ? '收起事项' : '展开事项';
 
     // 箭头：收起时朝下（点开展开），展开时朝上（点回收起）。
-    ctx.strokeStyle = '#4b5563';
+    ctx.strokeStyle = '#047857';
     ctx.lineWidth = 2.2;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -314,12 +343,40 @@
       ctx.lineTo(cx + 5, cy - 2);
     }
     ctx.stroke();
-
-    expandButtonRect = { x: cx - r, y: cy - r, w: r * 2, h: r * 2 };
   }
 
   function inRect(p, r) {
     return !!r && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+  }
+
+  // 四枚控件共用背景、描边和阴影，状态通过颜色与图形共同表达。
+  /** @param {{x: number, y: number}} center @param {number} r @param {{active: boolean, hovered: boolean, alpha: number}} options @returns {void} */
+  function drawIconButtonSurface(center, r, { active, hovered, alpha }) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.12)';
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 2;
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = active ? (hovered ? '#d1fae5' : '#ecfdf5') : hovered ? '#e2e8f0' : '#f1f5f9';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = active ? '#6ee7b7' : '#cbd5e1';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** @param {string} name @param {{x: number, y: number}} center @param {number} alpha @returns {void} */
+  function drawControlIcon(name, center, alpha) {
+    const image = controlIcons[name];
+    // 图片未完成加载或解码失败时不能调用 drawImage；背景和按钮命中保持可用。
+    if (!image?.complete || image.naturalWidth === 0) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(image, center.x - 10, center.y - 10, 20, 20);
+    ctx.restore();
   }
 
   // 隐藏按钮：宠物左脚边的小圆钮，「眼睛 + 斜杠」= 收起宠物。
@@ -347,56 +404,80 @@
     const hovered =
       pointerInside && hideButtonAlpha >= L.hideButtonHitAlpha && inRect(pointer, layout.circleRect(center, r));
 
-    ctx.save();
-    ctx.globalAlpha = hideButtonAlpha;
-    ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
-    ctx.shadowBlur = 6;
-    ctx.shadowOffsetY = 1;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = hovered ? 'rgba(241, 245, 249, 1)' : 'rgba(255, 255, 255, 0.95)';
-    ctx.fill();
-    ctx.restore();
+    drawIconButtonSurface(center, r, { active: true, hovered, alpha: hideButtonAlpha });
 
-    ctx.save();
-    ctx.globalAlpha = hideButtonAlpha;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.strokeStyle = hovered ? 'rgba(55, 65, 81, 0.9)' : 'rgba(107, 114, 128, 0.55)';
-    ctx.lineWidth = hovered ? 1.6 : 1;
-    ctx.stroke();
-
-    // 眼睛 + 斜杠
-    ctx.strokeStyle = '#4b5563';
-    ctx.lineWidth = 1.5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, 5.2, 3.6, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx, cy, 1.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#4b5563';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(cx - 6, cy + 6);
-    ctx.lineTo(cx + 6, cy - 6);
-    ctx.stroke();
-    ctx.restore();
+    drawControlIcon('pet-hide', center, hideButtonAlpha);
 
     if (hideButtonAlpha >= L.hideButtonHitAlpha) {
       hideButtonRect = { ...layout.circleRect(center, r), cx, cy };
+      if (hovered) canvas.title = '隐藏宠物';
+    }
+  }
+
+  // 圆形声音开关：开启画声波，关闭画斜杠，悬停时显示操作提示。
+  function drawVoiceButton() {
+    const layout = window.PetBubbleLayout;
+    const L = layout.BUBBLE_LAYOUT;
+    const pointerInside = pointer.x >= 0 && pointer.y >= 0 && pointer.x <= GEOM.w && pointer.y <= GEOM.h;
+    voiceButtonAlpha = 1;
+
+    const rect = layout.voiceControlRect({
+      width: GEOM.w,
+      petHeight: GEOM.petH || GEOM.h,
+      height: GEOM.h,
+      bubbleBelow: GEOM.bubbleBelow,
+    });
+    const r = L.voiceButtonRadius;
+    const cx = rect.cx;
+    const cy = rect.cy;
+    const hovered = pointerInside && inRect(pointer, rect);
+
+    drawIconButtonSurface({ x: cx, y: cy }, r, { active: voiceEnabled, hovered, alpha: voiceButtonAlpha });
+    drawControlIcon(voiceEnabled ? 'sound-on' : 'sound-off', { x: cx, y: cy }, voiceButtonAlpha);
+    if (voiceTogglePending) {
+      ctx.save();
+      ctx.globalAlpha = voiceButtonAlpha;
+      ctx.strokeStyle = voiceEnabled ? '#047857' : '#64748b';
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      const angle = performance.now() / 180;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 2.5, angle, angle + Math.PI * 1.3);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    voiceButtonRect = rect;
+    if (hovered) {
+      canvas.title = voiceTogglePending ? '正在保存声音设置' : voiceEnabled ? '关闭声音播报' : '开启声音播报';
     }
   }
 
   // 指针是否悬在卡片/按钮上（用于请求鼠标穿透开关）。
   function overBubbleUi() {
     if (cardRects.some((r) => inRect(pointer, r))) return true;
-    if (dismissRects.some((r) => inRect(pointer, r))) return true;
     if (inRect(pointer, expandButtonRect)) return true;
+    if (inRect(pointer, voiceButtonRect)) return true;
     return inRect(pointer, hideButtonRect);
   }
 
-  // 活跃会话数徽标：绿色圆牌白字，挂在右脚边（类 Codex 桌宠）。
+  function overPetBody() {
+    if (codexHot) return window.CodexPet.hotTest(pointer, codexHot, { pad: 8 });
+    const frameSpec = window.PetPixel.buildFrame({
+      state: currentState,
+      elapsedMs: performance.now() - stateChangedAt,
+      geom: GEOM,
+      grid: GRID,
+    });
+    const petDy = GEOM.bubbleBelow ? GEOM.petH - GEOM.h : 0;
+    return window.PetPixel.hotZone(frameSpec, {
+      pointer: { x: pointer.x - OFFX, y: pointer.y - OFFY - petDy },
+      cell: CELL,
+      pad: 8,
+    });
+  }
+
+  // 默认注意力事项数：复用图标底板与绿色前景，保留只读徽标行为。
   function drawBadge(count) {
     if (!Number.isFinite(count) || count < 1) return;
     // 与吉祥物同一缩放基准（petH），保证展开态窗口变高时徽标仍贴着宠物脚边。
@@ -411,23 +492,10 @@
     const r = window.PetBubbleLayout.BUBBLE_LAYOUT.badgeRadius;
     const label = count > 99 ? '99+' : String(count);
 
-    ctx.save();
-    ctx.shadowColor = 'rgba(15, 23, 42, 0.25)';
-    ctx.shadowBlur = 6;
-    ctx.shadowOffsetY = 1;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = '#16a34a';
-    ctx.fill();
-    ctx.restore();
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    drawIconButtonSurface(center, r, { active: true, hovered: false, alpha: 1 });
 
-    ctx.font = `600 ${count > 9 ? 8 : 10}px -apple-system, "PingFang SC", system-ui, sans-serif`;
-    ctx.fillStyle = '#ffffff';
+    ctx.font = `600 ${count > 99 ? 10 : 12}px -apple-system, "PingFang SC", system-ui, sans-serif`;
+    ctx.fillStyle = '#047857';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, cx, cy + 0.5);
@@ -468,7 +536,10 @@
     // 空闲无内容时缩回宠物壳高度。卡片布局（收起叠层/展开分开）由 expanded 单独控制。
     // 带冷却重试：若长高请求发出后窗口实际仍未变高（setBounds 失败/geom 丢失），
     // 每 500ms 重发一次，否则卡片会因“窗口不够高不画”的守卫永远不显示。
-    const hasContent = expanded || currentState !== 'idle' || (toast != null && toast.until > now);
+    const hasContent =
+      workItemSnapshot.items.length > 0 ||
+      (toast != null && toast.until > now) ||
+      (voiceNotice != null && voiceNotice.until > now);
     const tallReady = GEOM.h > GEOM.petH + 1;
     // 拖动期间跳过仲裁：主进程拖动会把窗口收拢回宠物壳高度，此时若重发长高请求，
     // 窗口会在 128/372 之间反复跳变（每次 244px），这是拖动卡顿的根源；松手后下一帧自动恢复。
@@ -484,12 +555,13 @@
     }
 
     ctx.clearRect(0, 0, GEOM.w, GEOM.h);
+    canvas.title = '';
 
     // 绘制优先级：皮肤帧 → Codex 矢量吉祥物 → 内置像素（兜底，绝不画空白）。
     let bubbleX = OFFX + 8 * CELL;
     let bubbleAnchorY = null; // 宠物头顶静态锚点（展开卡片贴它向上生长，不随呼吸抖动）
     let drew = false;
-    let codexHot = null;
+    codexHot = null;
 
     // 向下气泡模式：整个宠物绘制向上平移到窗口顶部（屏幕上宠物位置不变）。
     const petDy = GEOM.bubbleBelow ? GEOM.petH - GEOM.h : 0;
@@ -526,21 +598,13 @@
     drawBubbles(bubbleX, bubbleAnchorY, now);
     drawExpandButton();
     drawHideButton();
-    drawBadge(petState.activeCount);
+    drawVoiceButton();
+    drawBadge(workItemSnapshot.items.length);
+    canvas.style.cursor = dragging ? 'grabbing' : overBubbleUi() ? 'pointer' : 'default';
+    if (voiceTogglePending && inRect(pointer, voiceButtonRect)) canvas.style.cursor = 'wait';
 
     if (!dragging) {
-      let inZone;
-      if (codexHot) {
-        inZone = window.CodexPet.hotTest(pointer, codexHot, { pad: 8 });
-      } else {
-        // 皮肤帧 / 像素兜底：沿用像素网格热区（历史行为）。
-        const frameSpec = window.PetPixel.buildFrame({ state: currentState, elapsedMs, geom: GEOM, grid: GRID });
-        inZone = window.PetPixel.hotZone(frameSpec, {
-          pointer: { x: pointer.x - OFFX, y: pointer.y - OFFY - petDy },
-          cell: CELL,
-          pad: 8,
-        });
-      }
+      let inZone = overPetBody();
       // 卡片 / 展开按钮同样是可交互区（需要接收点击）。
       if (!inZone) inZone = overBubbleUi();
       if (inZone !== wantInteractive) {
@@ -555,19 +619,273 @@
   function applyState(next) {
     if (!next || typeof next !== 'object') return;
     petState = Object.assign({}, petState, next);
-    // 活跃会话少于 2 个时自动收起布局（按钮已隐藏；窗口高度由 frame 仲裁）。
-    const count = Array.isArray(petState.sessions) ? petState.sessions.length : 0;
-    if (expanded && count < 2) {
-      expanded = false;
-    }
     if (next.state && next.state !== currentState) {
       currentState = next.state;
       stateChangedAt = performance.now();
     }
   }
 
+  function applyWorkItems(next) {
+    if (!Number.isInteger(next?.revision) || next.revision <= workItemSnapshot.revision) return;
+    if (!Array.isArray(next.items)) return;
+    workItemSnapshot = next;
+    // Old hit areas must disappear before the next animation frame.
+    cardRects = [];
+    expandButtonRect = null;
+    if (next.items.length < 2) expanded = false;
+  }
+
+  // ---------- 语音播放 ----------
+  // 默认固定 Edge；只有当前队列快照明确允许时才使用系统语音。
+  function showVoiceNotice(kind) {
+    const text = {
+      'edge-unavailable': 'Edge 语音暂不可用，请稍后重试。',
+      'browser-fallback': '已改用系统音色，与所选 Edge 不同。',
+      'browser-unavailable': '系统语音播放失败，请稍后重试。',
+    }[kind];
+    if (typeof text === 'string') voiceNotice = { text, until: performance.now() + 8000 };
+  }
+  let voiceAudio = null;
+  let voiceRequestId = 0;
+  let voicePlaybackToken = null;
+  let voiceStateRevision = 0;
+  function reportVoicePlayback(status, token = voicePlaybackToken, evidence = {}) {
+    if (!token || typeof window.pet.reportVoicePlayback !== 'function') return;
+    void window.pet.reportVoicePlayback({ token, status, ...evidence });
+  }
+  function stopVoiceAudio() {
+    const playbackToken = voicePlaybackToken;
+    let stopped = true;
+    if (voiceAudio) {
+      try {
+        voiceAudio.onended = null;
+        voiceAudio.onerror = null;
+        voiceAudio.pause();
+        voiceAudio = null;
+      } catch (error) {
+        stopped = false;
+        console.error('[pet:voice] Audio stop failed:', error?.name || 'unknown');
+      }
+    }
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (error) {
+      stopped = false;
+      console.error('[pet:voice] Speech stop failed:', error?.name || 'unknown');
+    }
+    if (!stopped) return false;
+    voicePlaybackToken = null;
+    reportVoicePlayback('cancelled', playbackToken);
+    return true;
+  }
+  // 音色列表首次读取是空的（引擎异步枚举），等一次再缓存，否则本轮会被系统
+  // 默认音色顶上——macOS 中文默认就是 Tingting，正是要避开的那个。
+  let voicesPromise = null;
+  function loadVoices(synth) {
+    if (voicesPromise) return voicesPromise;
+    const existing = synth.getVoices();
+    if (existing && existing.length > 0) {
+      voicesPromise = Promise.resolve(existing);
+      return voicesPromise;
+    }
+    voicesPromise = new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (synth.removeEventListener) synth.removeEventListener('voiceschanged', finish);
+        resolve(synth.getVoices() || []);
+      };
+      if (synth.addEventListener) synth.addEventListener('voiceschanged', finish);
+      // 浏览器可能永远不触发 voiceschanged，别把播报卡住。
+      setTimeout(finish, 1000);
+    });
+    return voicesPromise;
+  }
+
+  function speakWithBrowser(text, prosody, requestId, playbackToken) {
+    const isCurrent = () => voiceEnabled && requestId === voiceRequestId && playbackToken === voicePlaybackToken;
+    const finish = (status, evidence = {}) => {
+      if (!isCurrent()) return;
+      if (status === 'failed') showVoiceNotice('browser-unavailable');
+      if (status === 'cancelled') voiceNotice = null;
+      reportVoicePlayback(status, playbackToken, evidence);
+      voicePlaybackToken = null;
+      voiceRequestId += 1;
+    };
+    if (!text || !window.speechSynthesis) {
+      finish('failed');
+      return;
+    }
+    const synth = window.speechSynthesis;
+    const options = prosody || {};
+    let voicesReady;
+    try {
+      voicesReady = loadVoices(synth);
+    } catch {
+      finish('failed');
+      return;
+    }
+    voicesReady
+      .then((voices) => {
+        if (!isCurrent()) return;
+        try {
+          const utter = new SpeechSynthesisUtterance(text);
+          const voice = typeof pickBrowserVoice === 'function' ? pickBrowserVoice(voices, text) : null;
+          if (voice) utter.voice = voice;
+          utter.lang = voice?.lang || (typeof isChineseText === 'function' && isChineseText(text) ? 'zh-CN' : 'en-US');
+          utter.rate = typeof rateToMultiplier === 'function' ? rateToMultiplier(options.rate) : 1;
+          utter.pitch = typeof pitchToMultiplier === 'function' ? pitchToMultiplier(options.pitch) : 1;
+          utter.onstart = () => {
+            if (!isCurrent()) return;
+            showVoiceNotice('browser-fallback');
+            reportVoicePlayback('started', playbackToken, {
+              engine: 'browser',
+              voice: voice?.voiceURI || voice?.name || utter.lang,
+              rate: utter.rate,
+              pitch: utter.pitch,
+            });
+          };
+          utter.onend = () => {
+            if (!isCurrent()) return;
+            finish('ended', {
+              engine: 'browser',
+              voice: voice?.voiceURI || voice?.name || utter.lang,
+            });
+          };
+          utter.onerror = (event) => {
+            if (!isCurrent()) return;
+            const cancelled = event?.error === 'canceled' || event?.error === 'interrupted';
+            finish(cancelled ? 'cancelled' : 'failed', {
+              engine: 'browser',
+              voice: voice?.voiceURI || voice?.name || utter.lang,
+            });
+          };
+          synth.speak(utter);
+        } catch {
+          finish('failed');
+        }
+      })
+      .catch(() => {
+        finish('failed');
+      });
+  }
+  function playVoice(payload) {
+    if (!voiceEnabled || !payload) return;
+    const requestId = ++voiceRequestId;
+    // 单槽播放：先停止旧请求，再绑定新请求的不可变 token。
+    const stopped = stopVoiceAudio();
+    if (!stopped) return;
+    voiceNotice = null;
+    voicePlaybackToken = typeof payload.playbackToken === 'string' ? payload.playbackToken : null;
+    const playbackToken = voicePlaybackToken;
+    const isCurrent = () => voiceEnabled && requestId === voiceRequestId && playbackToken === voicePlaybackToken;
+    let fallbackStarted = false;
+    const fallback = () => {
+      if (fallbackStarted || !isCurrent()) return;
+      fallbackStarted = true;
+      if (voiceAudio) {
+        try {
+          voiceAudio.onended = null;
+          voiceAudio.onerror = null;
+          voiceAudio.pause();
+        } catch {
+          // 忽略。
+        }
+        voiceAudio = null;
+      }
+      if (payload.fallbackPolicy !== 'allow-browser') {
+        showVoiceNotice('edge-unavailable');
+        reportVoicePlayback('failed', playbackToken, { engine: 'edge' });
+        voicePlaybackToken = null;
+        voiceRequestId += 1;
+        return;
+      }
+      speakWithBrowser(payload.text, prosody, requestId, playbackToken);
+    };
+    // 兜底必须和主进程用同一套语速/语调，否则「换了引擎就换了个人」。
+    const prosody = { rate: payload.rate, pitch: payload.pitch };
+    if (payload.audio) {
+      try {
+        const audio = new Audio(payload.audio);
+        voiceAudio = audio;
+        audio.onended = () => {
+          if (!isCurrent() || fallbackStarted || voiceAudio !== audio) return;
+          reportVoicePlayback('ended', playbackToken, {
+            engine: 'edge',
+            voice: payload.voice,
+            rate: payload.rate,
+            pitch: payload.pitch,
+          });
+          voicePlaybackToken = null;
+          voiceAudio = null;
+          voiceRequestId += 1;
+        };
+        audio.onerror = () => {
+          fallback();
+        };
+        audio
+          .play()
+          .then(() => {
+            if (fallbackStarted || !isCurrent()) return;
+            reportVoicePlayback('started', playbackToken, {
+              engine: 'edge',
+              voice: payload.voice,
+              rate: payload.rate,
+              pitch: payload.pitch,
+            });
+          })
+          .catch((error) => {
+            if (fallbackStarted || !isCurrent()) return;
+            console.error('[pet:voice] Audio.play failed:', error?.name || 'unknown');
+            fallback();
+          });
+        return;
+      } catch (error) {
+        console.error('[pet:voice] Audio creation failed:', error?.name || 'unknown');
+        fallback();
+        return;
+      }
+    }
+    fallback();
+  }
+
+  window.pet.onVoice(({ enabled, notice }) => {
+    voiceStateRevision += 1;
+    voiceEnabled = !!enabled;
+    if (!voiceEnabled) {
+      voiceNotice = null;
+      voiceRequestId += 1;
+      stopVoiceAudio();
+    } else if (notice) {
+      showVoiceNotice(notice.kind);
+    }
+  });
+  window.pet.onVoiceSpeak(playVoice);
+  window.pet.onVoiceStop(({ token }) => {
+    if (typeof token !== 'string' || token !== voicePlaybackToken) return;
+    voiceNotice = null;
+    voiceRequestId += 1;
+    stopVoiceAudio();
+  });
+  // 主进程启动时可能在 renderer 注册监听器前就推送过 pet:voice；启动后主动
+  // 读取一次共享开关，避免「主进程已开启、renderer 仍默认为关闭」导致所有
+  // pet:voice-speak 都在 playVoice() 首行被静默丢弃。版本号防止异步响应覆盖
+  // 读取期间用户刚做出的开关变更。
+  const voiceSyncRevision = voiceStateRevision;
+  window.pet
+    .getVoice()
+    .then((settings) => {
+      if (voiceStateRevision !== voiceSyncRevision) return;
+      voiceEnabled = settings?.enabled === true;
+    })
+    .catch(() => {
+      // 主进程会继续通过 pet:voice 推送状态；初始化读取失败不应阻塞页面。
+    });
+
   // ---------- 订阅主进程推送 ----------
   window.pet.onState(applyState);
+  window.pet.onWorkItems(applyWorkItems);
   // 主进程检测到光标离开窗口（在贴边外松手）会强制结束拖拽：同步清理本地拖拽状态，
   // 恢复高度仲裁与点击，宠物留在贴边位置。
   window.pet.onDragCancel(() => {
@@ -596,6 +914,7 @@
       dragging = false;
       wantInteractive = false;
       hideButtonAlpha = 0;
+      voiceButtonAlpha = 0;
     }
     syncRunning();
   });
@@ -669,22 +988,35 @@
     });
   }
 
-  // 忽略（dismiss）某会话：让气泡不再提醒它。不做乐观移除——等服务端生效后由
-  // SSE（≤2s）把会话从列表拿走；这里只给 toast 即时反馈。若请求失败，会话原样保留。
-  function ignoreSessionOf(session) {
-    if (!session?.platform || !session.sessionId) return;
+  // 保存期间阻止重复提交；失败时回到共享设置，并显示可重试的反馈。
+  /** @returns {void} */
+  function toggleVoice() {
+    if (voiceTogglePending) return;
+    const previous = voiceEnabled;
+    voiceEnabled = !previous;
+    voiceTogglePending = true;
+    const revision = ++voiceStateRevision;
+    if (!voiceEnabled) {
+      voiceNotice = null;
+      voiceRequestId += 1;
+      stopVoiceAudio();
+    }
     window.pet
-      .ignoreSession({
-        platform: session.platform,
-        sessionId: session.sessionId,
-        agent: session.agent || undefined,
-      })
+      .setVoice(voiceEnabled)
       .then((result) => {
-        const ok = result?.ok;
-        toast = {
-          text: ok ? '已忽略该会话' : result?.error || '忽略失败',
-          until: performance.now() + (ok ? 2500 : 3200),
-        };
+        if (voiceStateRevision === revision) {
+          voiceEnabled = typeof result?.enabled === 'boolean' ? result.enabled : previous;
+        }
+        if (result?.error) {
+          toast = { text: '声音设置未保存，请重试', until: performance.now() + 3200 };
+        }
+      })
+      .catch(() => {
+        if (voiceStateRevision === revision) voiceEnabled = previous;
+        toast = { text: '声音设置未保存，请重试', until: performance.now() + 3200 };
+      })
+      .finally(() => {
+        voiceTogglePending = false;
       });
   }
 
@@ -698,21 +1030,21 @@
       window.pet.toggleVisible(false);
       return;
     }
+    // 语音按钮：切换共享总开关（浏览器导航栏那枚「语音」会跟着变）。和隐藏按钮一样
+    // 必须排在宠物身体热区前面，否则点击会被当成「跳回会话」。
+    if (voiceButtonRect && inRect(pointer, voiceButtonRect)) {
+      toggleVoice();
+      return;
+    }
     // 展开按钮：切换展开/收起布局（窗口高度由 frame 仲裁，有内容时保持高个）。
     if (inRect(pointer, expandButtonRect)) {
       expanded = !expanded;
       return;
     }
     if (expanded) {
-      // 展开态：先看「×」忽略按钮，再点卡片跳会话。
-      const dismiss = dismissRects.find((r) => r.session && inRect(pointer, r));
-      if (dismiss) {
-        ignoreSessionOf(dismiss.session);
-        return;
-      }
-      const card = cardRects.find((r) => r.session && inRect(pointer, r));
+      const card = cardRects.find((r) => r.item && inRect(pointer, r));
       if (card) {
-        openSessionOf(card.session);
+        void window.pet.openWorkItem({ workItemId: card.item.work_item_id });
         return;
       }
     } else if (cardRects.some((r) => inRect(pointer, r))) {
@@ -721,13 +1053,14 @@
       return;
     }
     // 点宠物本体 → 跳回当前胜出的会话。
-    openSessionOf(petState);
+    if (overPetBody()) openSessionOf(petState);
   });
 
   // ---------- 启动 ----------
   window.pet
     .getInfo()
     .then((info) => {
+      applyWorkItems(info?.workItems);
       applyGeom(info?.geom, info?.grid);
       if (window.PetSpriteRenderer) window.PetSpriteRenderer.configure(info);
       resize();

@@ -10,25 +10,31 @@
   const BUBBLE_LAYOUT = Object.freeze({
     titleFontSize: 13,
     subtitleFontSize: 12,
-    cardHeight: 48,
-    expandedCardGap: 12,
-    collapsedStackStep: 20,
+    cardHeight: 76,
+    expandedCardGap: 10,
+    collapsedStackStep: 24,
     maxCollapsed: 3,
     maxExpanded: 5,
-    paddingX: 10,
-    titleTextY: 15,
-    subtitleTextY: 34,
-    badgeRadius: 9,
+    paddingX: 14,
+    titleTextY: 32,
+    subtitleTextY: 51,
+    subtitleLineHeight: 16,
+    badgeRadius: 14,
     badgeOffsetX: 34,
-    badgeFootOffsetY: 14,
-    expandButtonRadius: 13,
-    badgeButtonGap: 2,
+    // 圆形描边与阴影在窗口底边保留 6px 空间。
+    badgeFootOffsetY: 20,
+    expandButtonRadius: 14,
+    badgeButtonGap: 6,
     // 隐藏按钮：与右侧徽标对称挂在宠物左脚边，只在鼠标进入窗口时淡入。
-    hideButtonRadius: 11,
+    hideButtonRadius: 14,
     hideButtonOffsetX: 34,
-    hideButtonFootOffsetY: 14,
+    hideButtonFootOffsetY: 20,
     hideButtonFadeStep: 0.18,
     hideButtonHitAlpha: 0.4,
+    // 圆形声音开关与隐藏按钮共用横坐标，纵向对齐。
+    voiceButtonRadius: 14,
+    voiceButtonOffsetY: 52,
+    voiceButtonGapY: 6,
     bubbleAnchorGap: 6,
     bubbleEdgeMargin: 4,
     dismissButtonRadius: 9,
@@ -115,7 +121,7 @@
   }
 
   /**
-   * 展开态窗口高度 = 宠物壳高度 + 宠物头顶间距 + 5 张卡片 + 4 个间距 + 顶部余量。
+   * 展开态窗口高度由卡片尺寸计算，主进程与 renderer 共享。
    *
    * @param {{petHeight: number}} input
    * @returns {number}
@@ -148,6 +154,44 @@
   }
 
   /**
+   * 喇叭图标锚点：与隐藏按钮纵向对齐，并在上方保留间距。
+   *
+   * @param {{width: number, petHeight: number, height: number, bubbleBelow?: boolean}} input
+   * @returns {{x: number, y: number}}
+   */
+  function voiceButtonCenter(input) {
+    const width = Number.isFinite(input?.width) ? input.width : 300;
+    const petHeight = Number.isFinite(input?.petHeight) ? input.petHeight : 128;
+    const height = Number.isFinite(input?.height) ? input.height : petHeight;
+    const bubbleBelow = input?.bubbleBelow === true;
+    const scale = Math.min(width, petHeight) / 160;
+    // 与脚边那排按钮用同一个「身体基线」：向下气泡模式跟随宠物到窗口顶部。
+    const footY = bubbleBelow ? petHeight : height;
+    // 隐藏按钮的纵向位置是固定像素（不随 scale 缩），所以这里取两者的较大值，
+    // 保证任何窗口尺寸下都在它上方留出 gap。
+    const clearOfHideButton =
+      BUBBLE_LAYOUT.hideButtonFootOffsetY +
+      BUBBLE_LAYOUT.voiceButtonRadius +
+      BUBBLE_LAYOUT.hideButtonRadius +
+      BUBBLE_LAYOUT.voiceButtonGapY;
+    return {
+      x: hideButtonCenter(input).x,
+      y: Math.round(footY - Math.max(BUBBLE_LAYOUT.voiceButtonOffsetY * scale, clearOfHideButton)),
+    };
+  }
+
+  /**
+   * 圆形声音开关的命中区。
+   * @param {{width: number, petHeight: number, height: number, bubbleBelow?: boolean}} input
+   * @returns {{x: number, y: number, w: number, h: number, cx: number, cy: number}}
+   */
+  function voiceControlRect(input) {
+    const center = voiceButtonCenter(input);
+    const r = BUBBLE_LAYOUT.voiceButtonRadius;
+    return { ...circleRect(center, r), cx: center.x, cy: center.y };
+  }
+
+  /**
    * 圆形按钮的矩形命中区（渲染层与单测共用，避免各处重复 ±r 手算）。
    *
    * @param {{x: number, y: number}} center
@@ -167,6 +211,8 @@
     badgeCenter,
     expandButtonCenter,
     hideButtonCenter,
+    voiceButtonCenter,
+    voiceControlRect,
     circleRect,
     bubbleStackY,
     dismissButtonRect,

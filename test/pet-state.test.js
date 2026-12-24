@@ -30,9 +30,9 @@ function userMsg(text, at) {
     isError: false,
   };
 }
-function assistantMsg(text, at) {
+function assistantMsg(text, at, id = 'a1') {
   return {
-    id: 'a1',
+    id,
     timestamp: at,
     role: 'assistant',
     content: text ? [{ type: 'text', text }] : [],
@@ -77,6 +77,72 @@ function toolResultMsg(callId, { at, isError = false, text = 'ok' } = {}) {
 }
 
 describe('deriveState', () => {
+  it('keeps one aggregate voice identity for assistant fragments in one turn', () => {
+    const messages = [
+      userMsg('go', t(1)),
+      assistantMsg('正在检查。', t(2), 'a1'),
+      assistantMsg('检查完成，结果正常。', t(3), 'a2'),
+    ];
+    assert.deepEqual(deriveState(messages, { now: NOW }).voice, {
+      messageId: null,
+      messageIds: ['a1', 'a2'],
+      timestamp: t(3),
+      text: '正在检查。\n\n检查完成，结果正常。',
+      fragments: [
+        { messageId: 'a1', timestamp: t(2), text: '正在检查。' },
+        { messageId: 'a2', timestamp: t(3), text: '检查完成，结果正常。' },
+      ],
+    });
+  });
+
+  it('keeps full voice text and original identity when done cools to waiting_input', () => {
+    const text = `${'完整回复不能跟随气泡被截断。'.repeat(12)}\n请确认继续。`;
+    const messages = [userMsg('go', t(30)), assistantMsg(text, t(20))];
+    const waiting = deriveState(messages, { now: NOW });
+    const done = deriveState(messages, { now: NOW - 19_000 });
+    assert.deepEqual(waiting.voice, {
+      messageId: 'a1',
+      timestamp: t(20),
+      text,
+      fragments: [{ messageId: 'a1', timestamp: t(20), text }],
+    });
+    assert.deepEqual(done.voice, waiting.voice);
+    assert.equal(waiting.bubble, '需要你的输入');
+    assert.ok(done.bubble.length < text.length);
+    assert.equal(deriveState([...messages, userMsg('next', t(1))], { now: NOW }).voice, null);
+  });
+
+  it('carries the actual failed tool result as the error voice event', () => {
+    const msg = toolResultMsg('call', { at: t(1), isError: true, text: '真实错误\n详细说明' });
+    assert.deepEqual(deriveState([msg], { now: NOW }).voice, {
+      messageId: 'call-r',
+      timestamp: t(1),
+      text: '真实错误\n详细说明',
+      fragments: [{ messageId: 'call-r', timestamp: t(1), text: '真实错误\n详细说明' }],
+    });
+  });
+
+  it('keeps ID-less fragments and resets the fragment list at the next user turn', () => {
+    const messages = [
+      userMsg('go', t(5)),
+      assistantMsg('没有 ID 的原文。', undefined, null),
+      assistantMsg('## 完整结果\n第二项已修复。', t(2), 'a2'),
+    ];
+    assert.deepEqual(deriveState(messages, { now: NOW }).voice.fragments, [
+      {
+        messageId: require('../lib/voice-content').speechMessageId(messages[1]),
+        timestamp: null,
+        text: '没有 ID 的原文。',
+      },
+      { messageId: 'a2', timestamp: t(2), text: '## 完整结果\n第二项已修复。' },
+    ]);
+    assert.deepEqual(
+      deriveState([...messages, userMsg('next', t(1)), assistantMsg('新一轮结果。', t(0), 'a3')], { now: NOW }).voice
+        .fragments,
+      [{ messageId: 'a3', timestamp: t(0), text: '新一轮结果。' }]
+    );
+  });
+
   it('empty message list → idle, no throw', () => {
     const r = deriveState([], { now: NOW });
     assert.equal(r.state, 'idle');
@@ -206,5 +272,30 @@ describe('deriveState', () => {
 
   it('exposes default thresholds for callers that want to read them', () => {
     assert.ok(DEFAULT_THRESHOLDS.idleAfter > DEFAULT_THRESHOLDS.waitingAfter);
+  });
+
+  // 气泡既给人看也给语音念，所以截断不能停在半个分句上：念「…的时候我来帮」
+  // 比念「…的时候」更像坏掉的合成器。
+  describe('bubble truncation ends on a clause boundary', () => {
+    const longDone = (text) => deriveState([userMsg('go', t(30)), assistantMsg(text, t(2))], { now: NOW });
+
+    it('cuts at the last sentence/clause break inside the window', () => {
+      const r = longDone('我把三个适配器都修好了，其中 copilot 的缓存键原来漏了平台，所以一直串味。剩下的是文档。');
+      assert.equal(r.state, 'done');
+      assert.ok(r.bubble.endsWith('。'), `应该在句号收尾，实际是：${r.bubble}`);
+      assert.ok(!r.bubble.includes('…'), '找到边界就不该再补省略号');
+      assert.ok(r.bubble.length <= 61, '不能超过原来的 60 字窗口');
+    });
+
+    it('falls back to a hard cut with an ellipsis when the only break is too early', () => {
+      // 第一个逗号在第 2 个字，往回找它会砍掉大半内容，这时候宁可硬截。
+      const r = longDone(`好，${'这是一段没有任何标点的很长的助手回复'.repeat(4)}`);
+      assert.equal(r.state, 'done');
+      assert.ok(r.bubble.endsWith('…'), `应该硬截并补省略号，实际是：${r.bubble}`);
+    });
+
+    it('leaves short text untouched', () => {
+      assert.equal(longDone('完成了。').bubble, '完成了。');
+    });
   });
 });

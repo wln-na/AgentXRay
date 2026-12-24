@@ -6,7 +6,19 @@
 //
 // 日志前缀统一 [pet:main] / [pet:state] / [pet:watchdog] / [pet:fullscreen] / [pet:launchagent] / [pet:sprite]。
 
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, clipboard, nativeImage, globalShortcut } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  Tray,
+  Menu,
+  ipcMain,
+  screen,
+  clipboard,
+  nativeImage,
+  globalShortcut,
+  Notification,
+  shell,
+} = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -18,7 +30,7 @@ const config = require('./lib/config');
 const { createStateClient } = require('./lib/sse');
 const { decideWatchdog } = require('./lib/watchdog');
 const { createFullscreenProbe, decideHidden } = require('./lib/fullscreen');
-const { clampAcrossDisplays } = require('./lib/window-geometry');
+const { clampAcrossDisplays, clampToDisplay } = require('./lib/window-geometry');
 const {
   buildPlist,
   resolveProgramArgs,
@@ -26,10 +38,17 @@ const {
   uninstall: uninstallAgent,
 } = require('./lib/launchagent');
 const { createOpenClient } = require('./lib/open-client');
+const { createVoiceClient } = require('./lib/voice-client');
+const { cueForState, previewText, textForClaim } = require('./lib/voice-cue');
+const { LEASE_TTL_MS } = require('../lib/voice-playback');
 const { scanPacks, selectPack, listStateFrames } = require('./lib/sprite');
 const { resolveNodeExec } = require('./lib/node-exec');
 const { expandedWindowHeight } = require('./lib/bubble-layout');
 const { resolveVisibility, nextUserHidden, needsApply } = require('./lib/visibility');
+const { notificationForWorkItemEvent, workItemUrl } = require('./lib/work-item-notification');
+const { createWorkItemNotificationClient } = require('./lib/work-item-notification-client');
+const { createWorkItemBubbles } = require('./lib/work-item-bubbles');
+const { shouldNotify } = require('../lib/work-item-notification-settings');
 
 // 平台门控：点击穿透（forward:true 的 mousemove 转发）是 macOS 特有语义。
 const IS_MAC = process.platform === 'darwin';
@@ -73,6 +92,20 @@ function sleep(ms) {
 let mainWindow = null;
 let tray = null;
 let stateClient = null;
+let workItemEventClient = null;
+let workItemNotificationClient = null;
+let workItemNotificationSettings = null;
+const workItemBubbles = createWorkItemBubbles({
+  loadItems: () => workItemNotificationClient.listBubbleItems(),
+  onChange: (snapshot) => send('pet:work-items', snapshot),
+  onError: (error) => log('bubble', '事项刷新失败：', error?.message || error),
+});
+let workItemRefreshInFlight = null;
+let workItemRefreshAgain = false;
+let trayWorkItems = [];
+let workItemStateRefreshTimer = null;
+let workItemStatePollTimer = null;
+const notifiedWorkItemEvents = new Set();
 let openClient = null;
 let serverChild = null;
 let mode = 'external-server'; // 'own-server' | 'external-server'
@@ -98,6 +131,43 @@ let warnedProbeError = false;
 // 截屏内容保护：true = 窗口不进系统截屏/录屏（NSWindowSharingNone）。
 let screenshotProtect = config.SCREENSHOT_PROTECT;
 
+// 语音总开关：真值在服务端（~/.agentxray/voice.json），这里只是缓存副本，
+// 让渲染层每帧不用先问一次服务端。启动时 hydrateVoice() 拉一次。
+let voiceEnabled = false;
+// 共享音色、语速和降级策略随每条队列快照固定，切换引擎不改写选中的 Edge 音色。
+let voiceProsody = { voice: '', rate: '', pitch: '', fallbackPolicy: 'edge-only' };
+let voiceReady = false;
+let voiceHydratePromise = null;
+const voiceSpokenKeys = new Set();
+const voiceSpokenOrder = [];
+const MAX_VOICE_SPOKEN_KEYS = 1024;
+const voiceClaimedKeys = new Set();
+const voiceQueue = [];
+let voiceQueueRunning = false;
+const VOICE_STATE_PRIORITY = Object.freeze({
+  idle: 0,
+  done: 10,
+  thinking: 20,
+  working: 30,
+  error: 40,
+  waiting_input: 50,
+});
+// 浏览器 UI 也写同一个开关。桌宠只在启动时拉一次的话，浏览器改完桌宠永远显示旧值，
+// 所以定期对账；间隔与前端 useVoiceSettingsSync 保持一致。
+const VOICE_SYNC_MS = 15_000;
+let voiceClient = null;
+let voiceSyncTimer = null;
+let voiceSpeakGeneration = 0;
+const voicePlaybackOwner = `desktop-${process.pid}-${Date.now()}`;
+const voicePlaybackWaiters = new Map();
+const VOICE_PLAYBACK_ACK_MS = 90_000;
+const VOICE_STOP_ACK_MS = 2_000;
+const VOICE_CLAIM_WAIT_MS = 180_000;
+// 对账失败只在第一次出声，服务端没起来时不至于每 15 秒刷一行日志。
+let voiceSyncWarned = false;
+// 本地正在写开关时跳过对账，避免刚点完就被一次陈旧的 GET 覆盖回去。
+let voiceWriteInFlight = false;
+
 let serverOutStream = null;
 let serverErrStream = null;
 let serverLogLines = 0;
@@ -112,6 +182,328 @@ let tallBelow = false;
 let windowStateSaveTimer = null;
 
 const fullscreenProbe = createFullscreenProbe({});
+
+// ---------- 语音（共享开关 + 状态播报） ----------
+function ensureVoiceClient() {
+  if (!voiceClient) {
+    voiceClient = createVoiceClient({
+      host: config.HOST,
+      port: config.PORT,
+      log: (line) => log('voice', line),
+    });
+  }
+  return voiceClient;
+}
+
+// 把开关广播给渲染层：渲染层据此画喇叭按钮的填充态。
+function broadcastVoice() {
+  send('pet:voice', { enabled: voiceEnabled });
+}
+
+function updateVoiceProsody(settings) {
+  if (!settings || typeof settings !== 'object') return;
+  voiceProsody = {
+    voice: typeof settings.name === 'string' ? settings.name : voiceProsody.voice,
+    rate: typeof settings.rate === 'string' ? settings.rate : voiceProsody.rate,
+    pitch: typeof settings.pitch === 'string' ? settings.pitch : voiceProsody.pitch,
+    fallbackPolicy: settings.fallbackPolicy === 'allow-browser' ? 'allow-browser' : 'edge-only',
+  };
+}
+
+function applyVoiceEnabled(enabled, opts = {}) {
+  voiceEnabled = !!enabled;
+  voiceSpeakGeneration += 1;
+  if (!voiceEnabled) {
+    clearVoiceQueue();
+    for (const token of voicePlaybackWaiters.keys()) requestVoicePlaybackStop(token, 'disabled');
+  }
+  if (!opts.silent) log('voice', voiceEnabled ? '语音播报：开' : '语音播报：关');
+  broadcastVoice();
+  return voiceEnabled;
+}
+
+function rememberVoiceSpoken(key) {
+  if (voiceSpokenKeys.has(key)) return;
+  voiceSpokenKeys.add(key);
+  voiceSpokenOrder.push(key);
+  while (voiceSpokenOrder.length > MAX_VOICE_SPOKEN_KEYS) {
+    voiceSpokenKeys.delete(voiceSpokenOrder.shift());
+  }
+}
+
+// 启动时从服务端拉一次：桌宠和浏览器共用一个开关，谁改都算数。
+async function hydrateVoice() {
+  const res = await ensureVoiceClient().getSettings();
+  if (res.ok) {
+    voiceReady = true;
+    voiceSyncWarned = false;
+    updateVoiceProsody(res.settings);
+    applyVoiceEnabled(res.settings?.enabled === true, { silent: true });
+  } else {
+    log('voice', '读取共享开关失败（稍后重试）：', res.error);
+  }
+}
+
+function waitForVoiceReady() {
+  if (voiceReady) return Promise.resolve(true);
+  if (!voiceHydratePromise) {
+    voiceHydratePromise = hydrateVoice()
+      .then(() => voiceReady)
+      .catch(() => false)
+      .finally(() => {
+        voiceHydratePromise = null;
+      });
+  }
+  return voiceHydratePromise;
+}
+
+// 定期对账：浏览器 UI 改了开关，桌宠这边不重启也要跟上。只在值真的变了时
+// 才动状态，否则每 15 秒都会重画按钮、多推一帧。
+async function syncVoice() {
+  // 本地刚点了按钮、PUT 还没回来时，服务端可能还是旧值；这次对账直接放弃，
+  // 下一轮（15 秒后）拿到的一定是已落盘的结果。
+  if (voiceWriteInFlight) return;
+  const res = await ensureVoiceClient().getSettings();
+  if (!res.ok) {
+    if (!voiceSyncWarned) {
+      voiceSyncWarned = true;
+      log('voice', '同步共享开关失败（会继续重试）：', res.error);
+    }
+    return;
+  }
+  if (voiceWriteInFlight) return;
+  voiceSyncWarned = false;
+  voiceReady = true;
+  updateVoiceProsody(res.settings);
+  const next = res.settings?.enabled === true;
+  if (next !== voiceEnabled) applyVoiceEnabled(next);
+}
+
+function startVoiceSync() {
+  if (voiceSyncTimer) return;
+  voiceSyncTimer = setInterval(() => {
+    void syncVoice();
+  }, VOICE_SYNC_MS);
+  // 桌面壳不该因为这个心跳而无法退出。
+  if (typeof voiceSyncTimer.unref === 'function') voiceSyncTimer.unref();
+}
+
+function stopVoiceSync() {
+  if (!voiceSyncTimer) return;
+  clearInterval(voiceSyncTimer);
+  voiceSyncTimer = null;
+}
+
+// 合成在服务端（Edge 神经音色），播放在渲染层（只有页面里有 <audio>）。
+// 仅显式允许降级时，服务端失败才交给 renderer 的系统语音。
+async function pushUtterance(text, event, snapshot) {
+  if (!text) return { ok: false };
+  if (!(await waitForVoiceReady())) return { ok: false, unavailable: true };
+  const effectiveSnapshot = snapshot ?? voiceProsody;
+  const claimGeneration = voiceSpeakGeneration;
+  let playbackToken = null;
+  if (event) {
+    let claim = null;
+    const deadline = Date.now() + VOICE_CLAIM_WAIT_MS;
+    while (voiceEnabled && claimGeneration === voiceSpeakGeneration && Date.now() < deadline) {
+      claim = await ensureVoiceClient().claim(event, voicePlaybackOwner);
+      if (!claim.ok || claim.claimed || claim.reason !== 'global-busy') break;
+      if (!voiceEnabled || claimGeneration !== voiceSpeakGeneration || Date.now() >= deadline) break;
+      await sleep(Math.min(250, deadline - Date.now()));
+    }
+    if (!voiceEnabled || claimGeneration !== voiceSpeakGeneration) {
+      if (claim?.claimed) void ensureVoiceClient().playback(claim.token, 'cancelled');
+      log('voice', 'claim cancelled: voice disabled or generation changed');
+      return { ok: false, stale: true };
+    }
+    if (Date.now() >= deadline) {
+      if (claim?.claimed) void ensureVoiceClient().playback(claim.token, 'cancelled');
+      log('voice', 'claim skipped: global-busy-timeout (180s)');
+      return { ok: false, skipped: true, reason: 'global-busy-timeout' };
+    }
+    if (!claim?.ok || !claim.claimed) {
+      const reason = claim?.error || claim?.reason || 'claim-failed';
+      log('voice', 'claim skipped:', reason);
+      return { ok: false, skipped: true, reason };
+    }
+    playbackToken = claim.token;
+    if (claim.acceptedMessageIds !== undefined) {
+      text = textForClaim(event, claim.acceptedMessageIds);
+      if (!text) {
+        await ensureVoiceClient().playback(playbackToken, 'cancelled');
+        log('voice', 'claim has no matching speakable fragments');
+        return { ok: false, skipped: true, reason: 'unmapped-fragments' };
+      }
+    }
+  }
+  if (!voiceEnabled || claimGeneration !== voiceSpeakGeneration) {
+    if (playbackToken) void ensureVoiceClient().playback(playbackToken, 'cancelled');
+    return { ok: false, stale: true };
+  }
+  const generation = ++voiceSpeakGeneration;
+  const prosodySnapshot = Object.freeze({
+    voice: typeof effectiveSnapshot?.voice === 'string' ? effectiveSnapshot.voice : voiceProsody.voice,
+    rate: typeof effectiveSnapshot?.rate === 'string' ? effectiveSnapshot.rate : voiceProsody.rate,
+    pitch: typeof effectiveSnapshot?.pitch === 'string' ? effectiveSnapshot.pitch : voiceProsody.pitch,
+    engine: effectiveSnapshot?.engine || 'edge',
+    fallbackPolicy: effectiveSnapshot?.fallbackPolicy === 'allow-browser' ? 'allow-browser' : 'edge-only',
+  });
+  let spoken;
+  try {
+    spoken = await ensureVoiceClient().speak(text, prosodySnapshot);
+  } catch {
+    spoken = { ok: false };
+  }
+  if (!voiceEnabled || generation !== voiceSpeakGeneration) {
+    if (playbackToken) void ensureVoiceClient().playback(playbackToken, 'cancelled');
+    return { ok: false, stale: true };
+  }
+  if (!spoken.ok && prosodySnapshot.fallbackPolicy === 'edge-only') {
+    send('pet:voice', { enabled: voiceEnabled, notice: { kind: 'edge-unavailable' } });
+    if (playbackToken) await ensureVoiceClient().playback(playbackToken, 'failed');
+    return { ok: false, reason: 'edge-unavailable' };
+  }
+  // 允许降级时仍沿用语速/语调，并保留原 Edge 音色配置。
+  const prosody = {
+    voice: prosodySnapshot.voice,
+    rate: prosodySnapshot.rate,
+    pitch: prosodySnapshot.pitch,
+    engine: spoken.ok ? 'edge' : 'browser',
+    fallbackPolicy: prosodySnapshot.fallbackPolicy,
+  };
+  const playback = playbackToken ? waitForVoicePlayback(playbackToken) : null;
+  if (spoken.ok) {
+    send('pet:voice-speak', { audio: spoken.audio, text, ...prosody, playbackToken });
+  } else {
+    send('pet:voice-speak', { text, ...prosody, playbackToken });
+  }
+  if (!playback) return { ok: true, engine: spoken.ok ? 'server' : 'browser' };
+  return playback;
+}
+
+function waitForVoicePlayback(token) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => requestVoicePlaybackStop(token, 'timeout'), VOICE_PLAYBACK_ACK_MS);
+    voicePlaybackWaiters.set(token, { resolve, timer, expiresAt: Date.now() + LEASE_TTL_MS });
+  });
+}
+
+function requestVoicePlaybackStop(token, reason) {
+  const waiter = voicePlaybackWaiters.get(token);
+  if (!waiter || waiter.stopping) return;
+  clearTimeout(waiter.timer);
+  waiter.stopping = true;
+  waiter.timeout = reason === 'timeout';
+  log('voice', `playback stop requested: ${reason}`);
+  waiter.timer = setTimeout(() => {
+    // 没有停止证据就不发送 terminal playback；服务端 lease 只能等原有 TTL 到期。
+    log('voice', 'renderer stop ack timeout; retaining lease until TTL');
+    waiter.resolve({ ok: false, ended: false, timeout: waiter.timeout, leaseRetained: true });
+    // Keep the token boundedly so a delayed natural end can still establish
+    // completion. The service validates its own original claim deadline.
+    waiter.timer = setTimeout(() => voicePlaybackWaiters.delete(token), Math.max(0, waiter.expiresAt - Date.now()));
+  }, VOICE_STOP_ACK_MS);
+  send('pet:voice-stop', { token });
+}
+
+async function handleVoicePlaybackAck(payload) {
+  const token = payload?.token;
+  const status = payload?.status;
+  if (typeof token !== 'string' || !['started', 'ended', 'failed', 'cancelled'].includes(status)) {
+    return { ok: false, error: 'invalid playback ack' };
+  }
+  const waiter = voicePlaybackWaiters.get(token);
+  if (!waiter || (waiter.stopping && status !== 'cancelled' && status !== 'ended')) {
+    return { ok: false, ignored: true };
+  }
+  const terminal = ['ended', 'failed', 'cancelled'].includes(status);
+  if (terminal) {
+    clearTimeout(waiter.timer);
+    voicePlaybackWaiters.delete(token);
+  }
+  const result = await ensureVoiceClient().playback(token, status);
+  if (terminal) {
+    if (!result.ok) log('voice', 'playback ack failed:', result.error || status);
+    waiter.resolve({
+      ok: result.ok && status === 'ended',
+      ended: status === 'ended',
+      status,
+      timeout: !!waiter.timeout,
+    });
+  }
+  return result;
+}
+
+// 状态变化时按需开口。真正的播放发生在渲染层（主进程没有音频设备也有
+// 但 <audio> 在页面里更省事），这里只决定「说不说」和「说什么」。
+// 念的是 bubble（服务端 deriveState() 从真实消息里取的最后一条助手回复 /
+// 报错文本），不是阶段名——用户要听内容，不要听「正在处理」。
+async function maybeSpeakState(petState) {
+  const sessions =
+    Array.isArray(petState?.sessions) && petState.sessions.length
+      ? petState.sessions
+      : [
+          {
+            state: petState?.state,
+            sessionId: petState?.sessionId,
+            bubble: petState?.bubble,
+            voice: petState?.voice,
+          },
+        ];
+  for (const session of sessions) {
+    const cue = cueForState({
+      enabled: voiceEnabled,
+      current: session,
+      last: null,
+      now: Date.now(),
+      lastSpokenAt: 0,
+      minGapMs: 0,
+    });
+    if (!cue.speak || !cue.event || voiceSpokenKeys.has(cue.key) || voiceClaimedKeys.has(cue.key)) continue;
+    voiceClaimedKeys.add(cue.key);
+    voiceQueue.push({
+      key: cue.key,
+      text: cue.text,
+      event: cue.event,
+      snapshot: Object.freeze({ ...voiceProsody, engine: 'edge' }),
+      priority: VOICE_STATE_PRIORITY[cue.state] || 0,
+    });
+  }
+  voiceQueue.sort((a, b) => b.priority - a.priority);
+  return drainVoiceQueue();
+}
+
+async function drainVoiceQueue() {
+  if (voiceQueueRunning) return;
+  voiceQueueRunning = true;
+  try {
+    while (voiceQueue.length) {
+      const item = voiceQueue.shift();
+      if (!voiceEnabled) {
+        voiceClaimedKeys.delete(item.key);
+        continue;
+      }
+      let result;
+      try {
+        result = await pushUtterance(item.text, item.event, item.snapshot);
+      } catch (err) {
+        log('voice', '自动播报失败：', err?.message || String(err));
+      }
+      if (result?.ok === true && (result.ended === true || result.status === 'ended')) {
+        rememberVoiceSpoken(item.key);
+      }
+      voiceClaimedKeys.delete(item.key);
+    }
+  } finally {
+    voiceQueueRunning = false;
+  }
+}
+
+// 关闭/停用时丢弃尚未开始的自动播报；当前 renderer 播放由 pushUtterance
+// 自己根据开关 generation 结束。失败项会从 claim 集合移除，之后可重试。
+function clearVoiceQueue() {
+  while (voiceQueue.length) voiceClaimedKeys.delete(voiceQueue.shift().key);
+}
 
 // ---------- IPC 推送封装 ----------
 function send(channel, payload) {
@@ -440,6 +832,24 @@ async function handleOpenSession(payload) {
   return result;
 }
 
+// The renderer supplies an identity only. URLs are constructed here.
+async function handleOpenWorkItem(payload) {
+  const workItemId = payload?.workItemId;
+  if (!workItemBubbles.snapshot().items.some((item) => item.work_item_id === workItemId)) {
+    const result = { ok: false, error: '事项已更新，请重试' };
+    send('pet:open-result', result);
+    return result;
+  }
+  try {
+    await shell.openExternal(workItemUrl({ host: config.HOST, port: config.PORT, workItemId }));
+    return { ok: true };
+  } catch (error) {
+    const result = { ok: false, error: error?.message || '打开事项失败' };
+    send('pet:open-result', result);
+    return result;
+  }
+}
+
 // ---------- 忽略会话（dismiss，气泡不再提醒） ----------
 async function handleIgnoreSession(payload) {
   const platform = payload ? payload.platform : null;
@@ -470,6 +880,7 @@ function startStateClient() {
     onState: (petState) => {
       markLiveness();
       send('pet:state', petState);
+      void maybeSpeakState(petState);
     },
     onStatus: ({ connected }) => {
       if (connected) markLiveness();
@@ -479,6 +890,129 @@ function startStateClient() {
     onError: (err) => log('state', '错误：', err?.message ? err.message : err),
   });
   stateClient.start();
+}
+
+function showWorkItemNotification(event) {
+  const spec = notificationForWorkItemEvent(event);
+  if (!spec) return null;
+  if (notifiedWorkItemEvents.has(spec.tag)) return null;
+  notifiedWorkItemEvents.add(spec.tag);
+  if (notifiedWorkItemEvents.size > 1000) notifiedWorkItemEvents.clear();
+  if (typeof Notification?.isSupported === 'function' && !Notification.isSupported()) {
+    log('notify', '当前系统不支持 Notification，已忽略：', spec.title);
+    return null;
+  }
+  try {
+    const notification = new Notification({ title: spec.title, body: spec.body });
+    notification.on('click', () => {
+      const url = workItemUrl({
+        host: config.HOST,
+        port: config.PORT,
+        workItemId: spec.workItemId,
+      });
+      if (url) {
+        void shell.openExternal(url).catch((error) => {
+          log('notify', '打开 Work Item 失败：', error?.message ? error.message : error);
+        });
+        return;
+      }
+      if (mainWindow) {
+        setUserVisible(true);
+        mainWindow.showInactive();
+        mainWindow.focus();
+      }
+    });
+    notification.show();
+    log('notify', spec.title, spec.body);
+    return notification;
+  } catch (error) {
+    log('notify', '系统通知失败：', error?.message ? error.message : error);
+    return null;
+  }
+}
+
+async function refreshWorkItemNotificationState() {
+  if (!workItemNotificationClient) return;
+  // One shared refresh for bubbles, tray and settings; queue an invalidation
+  // arriving mid-flight without allowing older responses to win.
+  workItemRefreshAgain = true;
+  if (workItemRefreshInFlight) return workItemRefreshInFlight;
+  workItemRefreshInFlight = (async () => {
+    do {
+      workItemRefreshAgain = false;
+      const [settingsResult, itemsResult] = await Promise.all([
+        workItemNotificationClient.getSettings(),
+        workItemNotificationClient.listWorkItems(),
+        workItemBubbles.refresh(),
+      ]);
+      if (settingsResult?.settings) workItemNotificationSettings = settingsResult.settings;
+      if (Array.isArray(itemsResult?.items)) trayWorkItems = itemsResult.items;
+      refreshTrayMenu();
+    } while (workItemRefreshAgain && !watchdogStopped);
+  })().finally(() => {
+    workItemRefreshInFlight = null;
+  });
+  return workItemRefreshInFlight;
+}
+
+function scheduleWorkItemNotificationRefresh() {
+  workItemBubbles.invalidate();
+  if (workItemStateRefreshTimer) return;
+  workItemStateRefreshTimer = setTimeout(() => {
+    workItemStateRefreshTimer = null;
+    void refreshWorkItemNotificationState();
+  }, 1000);
+  if (typeof workItemStateRefreshTimer.unref === 'function') workItemStateRefreshTimer.unref();
+}
+
+async function updateWorkItemNotificationSettings(patch) {
+  if (!workItemNotificationClient) return null;
+  const result = await workItemNotificationClient.updateSettings(patch);
+  if (result?.settings) {
+    workItemNotificationSettings = result.settings;
+    refreshTrayMenu();
+    return result.settings;
+  }
+  log('notify', '更新通知设置失败：', result?.error || 'unknown error');
+  return null;
+}
+
+function setTrayWorkItemMuted(workItemId, muted) {
+  const current = new Set(workItemNotificationSettings?.muted_work_item_ids || []);
+  if (muted) current.add(workItemId);
+  else current.delete(workItemId);
+  void updateWorkItemNotificationSettings({ muted_work_item_ids: [...current] });
+}
+
+function startWorkItemEventClient() {
+  workItemEventClient = createStateClient({
+    host: config.HOST,
+    port: config.PORT,
+    httpGet: http.get,
+    path: '/api/work-items/events',
+    onEvent: (event) => {
+      if (event.event === 'connected') {
+        scheduleWorkItemNotificationRefresh();
+        return;
+      }
+      if (event.event !== 'work-item-event') return;
+      try {
+        const payload = JSON.parse(event.data);
+        if (payload.type === 'notification_settings_updated' && payload.settings) {
+          workItemNotificationSettings = payload.settings;
+          refreshTrayMenu();
+          return;
+        }
+        const allowed = payload.notification_allowed ?? shouldNotify(payload, workItemNotificationSettings, Date.now());
+        if (allowed) showWorkItemNotification(payload);
+        scheduleWorkItemNotificationRefresh();
+      } catch (error) {
+        log('notify', 'work-item 事件解析失败：', error?.message ? error.message : error);
+      }
+    },
+    onError: (err) => log('notify', 'work-item 事件流错误：', err?.message ? err.message : err),
+  });
+  workItemEventClient.start();
 }
 
 // ---------- 后端探测 / spawn ----------
@@ -679,7 +1213,12 @@ async function doRestart(reason) {
       stateClient.stop();
       stateClient.start();
     }
+    if (workItemEventClient) {
+      workItemEventClient.stop();
+      workItemEventClient.start();
+    }
     await probeVersion();
+    await refreshWorkItemNotificationState();
   }
 }
 
@@ -722,6 +1261,30 @@ function buildTrayMenu() {
     { label: windowHidden ? '显示宠物' : '隐藏宠物', click: () => toggleWindow('tray') },
     { label: `快捷键：${config.HOTKEY || '未启用'}`, enabled: false },
     { label: '定位当前会话', click: () => locateCurrentSession() },
+    {
+      label: '自动推进失败通知',
+      type: 'checkbox',
+      checked: workItemNotificationSettings?.enabled !== false,
+      click: (item) => void updateWorkItemNotificationSettings({ enabled: item.checked }),
+    },
+    {
+      label: workItemNotificationSettings?.quiet_hours?.enabled
+        ? `静默时段：${workItemNotificationSettings.quiet_hours.start}-${workItemNotificationSettings.quiet_hours.end}`
+        : '静默时段：未启用',
+      enabled: false,
+    },
+    {
+      label: '静音 Work Item',
+      submenu:
+        trayWorkItems.length > 0
+          ? trayWorkItems.slice(0, 12).map((item) => ({
+              label: item.title || item.work_item_id,
+              type: 'checkbox',
+              checked: (workItemNotificationSettings?.muted_work_item_ids || []).includes(item.work_item_id),
+              click: (menuItem) => setTrayWorkItemMuted(item.work_item_id, menuItem.checked),
+            }))
+          : [{ label: '暂无活跃 Work Item', enabled: false }],
+    },
     { type: 'separator' },
     {
       label: '截屏/录屏时不拍到宠物',
@@ -813,8 +1376,42 @@ function setupIpc() {
     states: config.PET_STATES,
     skin: await buildSkinPayload(),
     debug: config.DEBUG,
+    workItems: workItemBubbles.snapshot(),
   }));
 
+  // 语音：开关写回服务端（浏览器 UI 也会看到），短语在这里合成后交给渲染层播放。
+  ipcMain.handle('pet:voice-get', async () => {
+    if (!voiceReady) await hydrateVoice();
+    return { enabled: voiceEnabled };
+  });
+
+  ipcMain.handle('pet:voice-set', async (_event, value) => {
+    const next = !!value;
+    // 先本地生效，UI 立刻有反馈；再落盘，失败时把真值回滚回来。
+    applyVoiceEnabled(next);
+    voiceWriteInFlight = true;
+    let res;
+    try {
+      res = await ensureVoiceClient().setEnabled(next);
+    } finally {
+      voiceWriteInFlight = false;
+    }
+    if (!res.ok) {
+      log('voice', '保存共享开关失败：', res.error);
+      applyVoiceEnabled(!next, { silent: true });
+      return { enabled: voiceEnabled, error: res.error };
+    }
+    voiceReady = true;
+    updateVoiceProsody(res.settings);
+    applyVoiceEnabled(res.settings?.enabled === true, { silent: true });
+    if (voiceEnabled) void pushUtterance(previewText(true));
+    return { enabled: voiceEnabled };
+  });
+
+  ipcMain.handle('pet:voice-speak', async (_event, text) => pushUtterance(text));
+  ipcMain.handle('pet:voice-playback-ack', (_event, payload) => handleVoicePlaybackAck(payload));
+
+  ipcMain.handle('pet:open-work-item', (_event, payload) => handleOpenWorkItem(payload));
   ipcMain.handle('pet:open-session', (_event, payload) => handleOpenSession(payload));
   ipcMain.handle('pet:ignore-session', (_event, payload) => handleIgnoreSession(payload));
 
@@ -839,15 +1436,24 @@ function setupIpc() {
     const want = !!value;
     const b = mainWindow.getBounds();
     if (want) {
-      if (b.height !== WINDOW_EXPANDED_H) {
+      const display = screen.getDisplayMatching(b);
+      const wa = display.workArea;
+      const height = Math.min(WINDOW_EXPANDED_H, wa.height);
+      if (b.height !== height) {
         // 方向仲裁：哪边剩余空间大就往哪边生长。向上 = 底边锚定（宠物贴窗口底）；
         // 向下 = 顶边锚定（渲染端把宠物画到窗口顶部，宠物屏幕位置不变）。
-        const wa = screen.getDisplayMatching(b).workArea;
-        const spaceAbove = b.y - wa.y;
-        const spaceBelow = wa.y + wa.height - (b.y + WINDOW.h);
+        const petTop = tallBelow ? b.y : b.y + b.height - WINDOW.h;
+        const spaceAbove = petTop - wa.y;
+        const spaceBelow = wa.y + wa.height - (petTop + WINDOW.h);
         tallBelow = spaceBelow > spaceAbove;
-        const y = tallBelow ? b.y + b.height - WINDOW.h : b.y + b.height - WINDOW_EXPANDED_H;
-        mainWindow.setBounds({ x: b.x, y, width: b.width, height: WINDOW_EXPANDED_H });
+        const y = tallBelow ? petTop : petTop + WINDOW.h - height;
+        const position = clampToDisplay({
+          desired: { x: b.x, y },
+          windowSize: { w: b.width, h: height },
+          displayBounds: display.bounds,
+          workArea: wa,
+        });
+        mainWindow.setBounds({ ...position, width: b.width, height });
       }
     } else if (b.height !== WINDOW.h) {
       // 收拢时按当前方向锚定宠物侧，保证宠物屏幕位置不变。
@@ -932,9 +1538,22 @@ async function bootstrap() {
   setupHotkey();
 
   openClient = createOpenClient({ host: config.HOST, port: config.PORT, httpRequest: http.request });
+  workItemNotificationClient = createWorkItemNotificationClient({
+    host: config.HOST,
+    port: config.PORT,
+    httpRequest: http.request,
+  });
 
   await detectServer();
+  await hydrateVoice();
+  startVoiceSync();
+  await refreshWorkItemNotificationState();
   startStateClient();
+  startWorkItemEventClient();
+  workItemStatePollTimer = setInterval(() => {
+    void refreshWorkItemNotificationState();
+  }, 30000);
+  if (typeof workItemStatePollTimer.unref === 'function') workItemStatePollTimer.unref();
   startWatchdog();
   startFullscreenPoll();
   startInteractiveSafety();
@@ -947,15 +1566,23 @@ async function bootstrap() {
 
 function cleanup() {
   stopWatchdog();
+  stopVoiceSync();
+  clearVoiceQueue();
   if (fullscreenTimer) clearInterval(fullscreenTimer);
   if (interactiveTimer) clearInterval(interactiveTimer);
   if (dragTimer) clearInterval(dragTimer);
   if (windowStateSaveTimer) clearTimeout(windowStateSaveTimer); // 这个是 setTimeout
+  if (workItemStateRefreshTimer) clearTimeout(workItemStateRefreshTimer);
+  if (workItemStatePollTimer) clearInterval(workItemStatePollTimer);
   fullscreenTimer = null;
   interactiveTimer = null;
   dragTimer = null;
   windowStateSaveTimer = null;
+  workItemStateRefreshTimer = null;
+  workItemStatePollTimer = null;
   if (stateClient) stateClient.stop();
+  if (workItemEventClient) workItemEventClient.stop();
+  workItemBubbles.stop();
   globalShortcut.unregisterAll();
   if (mode === 'own-server' && serverChild && serverChild.exitCode === null) {
     try {

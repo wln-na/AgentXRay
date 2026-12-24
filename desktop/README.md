@@ -2,7 +2,7 @@
 
 macOS 上一个**透明、无边框、置顶、可点击穿透**的常驻小窗，用像素动画 + 气泡实时反映
 AgentXRay 后端（`127.0.0.1:3800`）推送的 agent 状态（idle / thinking / working / done /
-waiting_input / error）。点击宠物 = 跳回原会话（复用现有 `open-session` 路由）。
+waiting_input / error）。气泡展示「注意力」默认事项；点击卡片打开对应事项，点击宠物跳回当前原会话。
 
 > 本项目是**独立子包**（N4）：Electron 只进本包的 `optionalDependencies`，绝不进根包
 > `agent-xray` 的 `dependencies`/`files`。根 `npm test` 只覆盖不依赖 Electron 的纯逻辑层。
@@ -145,7 +145,9 @@ renderer（`file://`，`contextIsolation:true` / `nodeIntegration:false` / `sand
 
 | `window.pet` | 方向 | 载荷 / 返回 |
 |---|---|---|
-| `getInfo()` | renderer → 主（invoke） | `{host,port,geom,grid,states,skin,debug}`；`skin={manifest,frames,source,name}` |
+| `getInfo()` | renderer → 主（invoke） | `{host,port,geom,grid,states,skin,debug,workItems}`；`skin={manifest,frames,source,name}` |
+| `openWorkItem({workItemId})` | renderer → 主（invoke） | 校验当前事项 ID，打开固定的注意力深链 |
+| `onWorkItems(cb)` | 主 → renderer（`pet:work-items`） | `{revision,items}`，有序显示字段投影 |
 | `openSession({platform,sessionId,agent})` | renderer → 主（invoke） | `OpenSessionResult`（`{ok,action,detail}` 或 `{ok:false,error,fallback}`） |
 | `setInteractive(bool)` | renderer → 主（invoke） | pointer 是否在热区；主进程去抖后调 `setIgnoreMouseEvents` |
 | `drag({phase:'start'\|'end'})` | renderer → 主（invoke） | 拖动移动窗口（主进程按屏幕光标增量 `setBounds`） |
@@ -155,10 +157,76 @@ renderer（`file://`，`contextIsolation:true` / `nodeIntegration:false` / `sand
 | `onFullscreen(cb)` | 主 → renderer（`pet:fullscreen`） | `{hidden}`（全屏让位，动画循环暂停） |
 | `onVisible(cb)` | 主 → renderer（`pet:visible`） | `{visible,reason}`（用户主动隐藏/显示） |
 | `onOpenResult(cb)` | 主 → renderer（`pet:open-result`） | `OpenSessionResult`（短暂气泡反馈） |
+| `getVoice()` | renderer → 主（invoke） | `{enabled}`，当前共享开关 |
+| `setVoice(bool)` | renderer → 主（invoke） | `{enabled}`；写服务端并广播，失败时回滚 |
+| `speak(text)` | renderer → 主（invoke） | 主动说一句（试听用），返回 `{ok,engine}` |
+| `onVoice(cb)` | 主 → renderer（`pet:voice`） | `{enabled}`（任一侧改了开关都推） |
+| `onVoiceSpeak(cb)` | 主 → renderer（`pet:voice-speak`） | `{audio?,text}`；`audio` 是 mp3 的 `data:` URL，缺省时渲染层退回 `speechSynthesis` |
 
-IPC 通道命名：`ipcMain.handle` = `pet:get-info` / `pet:open-session` / `pet:set-interactive` / `pet:drag` / `pet:toggle-visible`；
-`webContents.send` = `pet:state` / `pet:status` / `pet:fullscreen` / `pet:visible` / `pet:open-result`。
+IPC 通道命名：`ipcMain.handle` = `pet:get-info` / `pet:open-work-item` / `pet:open-session` / `pet:set-interactive` / `pet:drag` / `pet:toggle-visible` / `pet:voice-get` / `pet:voice-set` / `pet:voice-speak`；
+`webContents.send` = `pet:state` / `pet:work-items` / `pet:status` / `pet:fullscreen` / `pet:visible` / `pet:open-result` / `pet:voice` / `pet:voice-speak`。
 **主进程不接受 renderer 传入的任意 URL/命令**（`open-session` 只接受 `{platform,sessionId,agent}`，路径由 `buildOpenRequest` 组装）。
+
+## 语音播报（与浏览器共用一个总开关）
+
+语音开关**只有一份**，存在服务端 `~/.agentxray/voice.json`（`lib/voice-settings.js` 是唯一写入方，
+`AGENTXRAY_VOICE_SETTINGS_FILE` 可覆盖路径）。这么设计的原因：浏览器前端的状态在 localStorage（按 origin 隔离），
+桌宠跑在 `file://`（`Origin: null`），两边天然看不到对方的 flag，共享状态只能落在服务端。
+
+| 入口 | 位置 | 行为 |
+|---|---|---|
+| 浏览器 | 顶栏平台筛选右侧的「语音」药丸 | 点击开关；15s + `focus` 轮询与服务端对齐（`useVoiceSettingsSync`） |
+| 桌宠 | 宠物左侧常驻圆形喇叭按钮 | 绿色背景和声波表示开启，灰色背景和斜杠表示关闭；保存时显示转圈，失败后恢复状态并提示重试；每 15s 对账一次（`startVoiceSync`） |
+
+提示气泡直接读取 `GET /api/work-items`，与「注意力」默认查询使用相同的事项、优先级顺序、
+低置信度过滤及归档规则。气泡仅投影标题、事项类型、平台、优先级和原因，不重新计算业务规则。
+合并事项保留为一张卡片；部分关联会话归档时是否可见，由同一个后端接口决定。
+
+收起时最多叠放 3 张卡片，接口第一项完整显示在最前；展开后按接口顺序从上到下显示最多 5 张，
+屏幕较矮时自动减少卡片数量。卡片点击进入对应注意力事项，在该页使用现有归档/恢复操作；
+气泡不再提供独立的会话忽略按钮。右脚徽标显示默认事项总数（超过 99 显示 `99+`）。
+宠物空闲时仍显示事项；实时动画、声音播报和宠物本体跳回会话继续使用 `/api/pet/state`。
+
+归档、恢复、删除、合并和拆分的成功持久化通过现有事项 SSE 触发刷新（1 秒合并窗口）；
+另保留每 30 秒对账及 SSE 重连刷新。接口失败保留最近一次成功快照，合法空列表才清空。
+有序显示内容变化生成本地 revision，防止迟到的启动响应覆盖新推送。
+关闭声音会立即停止当前播报。
+隐藏宠物按钮与声音按钮使用一致的圆形彩色背景、描边和阴影，悬停时显示操作提示。
+图标使用本地 SVG，统一圆角线条与双色渐变细节；声音开启为双声波，静音和隐藏为斜杠图标。
+
+- 打开开关会顺带说一句试听文案，确认引擎可用。
+- 关掉开关会连带把 `auto`（读新回复）清成 `false`，避免留下「关着但 auto=true」的潜伏状态。
+- 播报策略在纯模块 `lib/voice-cue.js` 里，**念的是消息内容而不是阶段名**：用户想听的是助手说了什么，
+  「开始思考」「正在处理」只是报进度。具体规则：
+  - 只对 `done` / `error` 开口——`deriveState()`（`lib/pet-state.js`）给这两种状态的 `bubble` 就是
+    最后一条助手回复 / 报错文本，主进程直接念它（`cleanForSpeech` 会先剥掉代码块、行内代码标记、链接地址）；
+  - `thinking`（思考中…）/ `working`（正在调用 bash）/ `waiting_input`（需要你的输入）的 `bubble` 仍是过程描述，
+    一律静音；`waiting_input` 的内容在 `done` 那一刻已经念过，不重复；
+  - `idle` 永不播报，会话回到空闲是常态；
+  - 去重键是 `会话:内容`，所以同一句话只念一次，同一会话产生新内容会再念一次；
+  - 两次开口至少间隔 `VOICE_MIN_GAP_MS`（1.2s），避免多个会话同时收尾时念成一串。
+- 合成在服务端（Edge 神经音色，`POST /api/voice/speak`），播放必须在渲染层（只有页面里有 `<audio>`）；
+  默认“固定 Edge”，合成或播放失败时显示提示并结束本条播报；选择“允许降级”后才尝试 `speechSynthesis`，并提示音色可能变化。`index.html` 的 CSP 是 `default-src 'none'`，
+  所以音频字节以 `data:` URL 从主进程传过去，而不是渲染层自己发请求。
+
+### 音色 / 语速 / 语调
+
+`~/.agentxray/voice.json` 里除开关外还存 `name`（Edge 音色 id）、`rate`（`±N%`）、`pitch`（`±N Hz`）和
+`fallbackPolicy`（`edge-only` / `allow-browser`，缺省及旧配置迁移为 `edge-only`），
+浏览器设置面板和桌宠共用这一份，桌宠每 15s 对账时一起拉。
+
+策略和音色在加入播放队列时固定，修改设置只影响之后加入队列的播报。系统降级不会改写所选 Edge 音色。
+
+**语调为什么存在**：同一段文字、同一个音色，只调语速听感仍然是平的；`<prosody pitch>` 是让一句话
+有起伏的最便宜手段（`+0Hz` 是音色本身的基调，`±10Hz` 是「更暖/更亮」而不是换人）。
+
+**兜底为什么要挑音色**：旧实现只设 `utter.lang = 'zh-CN'`，等于把音色交给系统默认——macOS 的
+中文默认是 `Tingting`，几十年前的拼接音色（实测比 `Sandy` 慢约 30%，24 段对数谱失真 0.336 vs 0.269）。
+「兜底语音很僵硬」主要来自这里。现在 `desktop/lib/browser-voice.js` 与
+`frontend/src/lib/browserVoice.ts` 用同一套规则主动挑（`Sandy`/`Flo`/`Shelley`/`Eddy` 优先，
+`Tingting`/`Meijia` 永不选，没有合适的就返回 `null` 交给系统），并把语速/语调换算成
+`SpeechSynthesisUtterance` 的倍率（`±N%` → `1+pct/100`，`±N Hz` → `1+hz/200`）。
+两份实现由 `test/browser-voice.test.js` 逐例比对，改规则时漏改一边会当场红。
 
 ## 后端两种模式（看门狗）
 
@@ -293,3 +361,13 @@ IPC 通道命名：`ipcMain.handle` = `pet:get-info` / `pet:open-session` / `pet
 点击热区由 `CodexPet.hotTest`（椭圆近似吉祥物轮廓）承担；像素兜底路径沿用原
 `PetPixel.hotZone`。气泡锚点跟随实际绘制者提供（`bubblePx`）。
 
+
+### 气泡与注意力一致性验收
+
+1. 打开「注意力」默认列表，确认气泡选取相同顺序的前 3 项；展开后对比前 5 项（受屏幕高度限制）。
+2. 点击展开卡片，确认打开 `?view=attention&work_item_id=...` 对应事项。宠物空闲时卡片仍可操作。
+3. 在注意力中归档最后一个活动关联会话，确认事项从两处默认列表移除；恢复后重新出现。
+   同一事项仍有活动关联会话时，应保持默认可见；合并、拆分后对比接口返回的最终事项顺序。
+4. 断开后端连接再恢复，确认没有清空最近快照或重复卡片；合法空列表应清除卡片及旧点击区域。
+
+自动回归：`node --test test/pet-shell-*.test.js test/attention*.test.js test/work-item*.test.js test/triage*.test.js`。
