@@ -23,6 +23,9 @@ with tempfile.TemporaryDirectory(prefix="agentxray-deploy-test-") as scratch:
         "LICENSE": "fixture",
         "scripts/deploy.py": "# fixture",
         "scripts/doubao_indexeddb_import.py": "# fixture",
+        "scripts/install-workbuddy.js": "// fixture",
+        "scripts/agentxray-mcp.mjs": "// fixture",
+        "scripts/install-workbuddy-mcp.js": "// fixture",
         "lib/platforms/claude.js": "// fixture",
         "lib/.DS_Store": "private fixture",
         "frontend/dist/index.html": "<html>fixture</html>",
@@ -111,6 +114,9 @@ with tempfile.TemporaryDirectory(prefix="agentxray-deploy-test-") as scratch:
     assert b"Environment=PORT=3800" in deployed
     assert ["systemctl", "--user", "restart", "agentxray.service"] in commands
     assert list((home / ".local/share/agentxray/service-backups").glob("*.service"))[0].read_bytes() == original
+    deploy.install(archive, "always-on")
+    deployed = service.read_bytes()
+    assert b"Environment=AXR_FEISHU_RUNTIME_MODE=always-on" in deployed
     deploy.install(archive)
     def fail_check():
         raise RuntimeError("synthetic probe failed")
@@ -142,10 +148,10 @@ with tempfile.TemporaryDirectory(prefix="agentxray-deploy-test-") as scratch:
                 raise subprocess.CalledProcessError(5, args)
         return ""
     deploy.run = launchd_run
-    deploy.install(archive)
+    deploy.install(archive, "always-on")
     updated = plistlib.loads(plist.read_bytes())
     assert updated["WorkingDirectory"] != str(previous)
-    assert updated["EnvironmentVariables"] == settings["EnvironmentVariables"]
+    assert updated["EnvironmentVariables"]["AXR_FEISHU_RUNTIME_MODE"] == "always-on"
     assert any(args[:2] == ["launchctl", "bootout"] for args in commands)
     assert any(args[:2] == ["launchctl", "bootstrap"] for args in commands)
     assert len(bootstrap_attempts) == 3

@@ -29,7 +29,14 @@ def digest(path: Path) -> str:
 
 def runtime_files(root: Path) -> list[Path]:
     names = ["server.js", "package.json", "package-lock.json", "LICENSE"]
-    names += ["scripts/deploy.py", "scripts/doubao_indexeddb_import.py"]
+    names += [
+        "scripts/deploy.py",
+        "scripts/doubao_indexeddb_import.py",
+        "scripts/install-workbuddy.js",
+        "scripts/agentxray-mcp.mjs",
+        "scripts/install-workbuddy-mcp.js",
+        "scripts/install-workbuddy-mcp.js",
+    ]
     files = [root / name for name in names]
     for directory in ["bin", "lib", "public", "frontend/dist"]:
         files.extend(path for path in (root / directory).rglob("*") if path.is_file())
@@ -157,7 +164,9 @@ def verify_synthetic() -> None:
             raise RuntimeError("Running service marked a non-meta record as injected")
 
 
-def install_release(archive: Path) -> None:
+def install_release(archive: Path, feishu_runtime_mode: str | None = None) -> None:
+    if feishu_runtime_mode not in {None, "local", "always-on"}:
+        raise ValueError("feishu_runtime_mode must be local or always-on")
     home = Path.home()
     state = home / ".local/share/agentxray"
     releases = state / "releases"
@@ -189,9 +198,14 @@ def install_release(archive: Path) -> None:
                 if digest(release / name) != expected:
                     raise RuntimeError(f"Existing release checksum mismatch: {name}")
         else:
-            if digest(previous / "package-lock.json") != digest(staged / "package-lock.json"):
-                raise RuntimeError("Dependency lock changed; verify dependencies before deploying")
-            shutil.copytree(previous / "node_modules", staged / "node_modules", symlinks=True)
+            if digest(previous / "package-lock.json") == digest(staged / "package-lock.json"):
+                shutil.copytree(previous / "node_modules", staged / "node_modules", symlinks=True)
+            else:
+                # A runtime dependency may have been added since the last release.
+                # Install from the staged lockfile instead of copying an incomplete
+                # dependency tree from the previous release.
+                run([node, "-v"], cwd=staged)
+                run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=staged)
             run([node, "--check", "server.js"], cwd=staged)
             probe = (
                 "const m=require('./lib/platforms/claude').normalizeClaudeCodeRecord("
@@ -208,15 +222,25 @@ def install_release(archive: Path) -> None:
     if mac:
         settings["WorkingDirectory"] = str(release)
         settings["ProgramArguments"] = [node, str(release / "server.js")]
+        if feishu_runtime_mode:
+            environment = dict(settings.get("EnvironmentVariables", {}))
+            environment["AXR_FEISHU_RUNTIME_MODE"] = feishu_runtime_mode
+            settings["EnvironmentVariables"] = environment
         updated = plistlib.dumps(settings)
     else:
         updated_lines = []
+        runtime_line_written = False
         for line in lines:
             if line.startswith("WorkingDirectory="):
                 line = "WorkingDirectory=" + str(release)
             elif line.startswith("ExecStart="):
                 line = 'ExecStart="' + node + '" "' + str(release / "server.js") + '"'
+            elif line.startswith("Environment=AXR_FEISHU_RUNTIME_MODE=") and feishu_runtime_mode:
+                line = "Environment=AXR_FEISHU_RUNTIME_MODE=" + feishu_runtime_mode
+                runtime_line_written = True
             updated_lines.append(line)
+        if feishu_runtime_mode and not runtime_line_written:
+            updated_lines.append("Environment=AXR_FEISHU_RUNTIME_MODE=" + feishu_runtime_mode)
         updated = "\n".join(updated_lines).encode() + b"\n"
 
     def restart() -> None:
@@ -264,12 +288,12 @@ def install_release(archive: Path) -> None:
     }))
 
 
-def install(archive: Path) -> None:
+def install(archive: Path, feishu_runtime_mode: str | None = None) -> None:
     state = Path.home() / ".local/share/agentxray"
     state.mkdir(parents=True, exist_ok=True)
     with (state / ".deploy.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        install_release(archive)
+        install_release(archive, feishu_runtime_mode)
 
 
 def main() -> None:
@@ -282,9 +306,10 @@ def main() -> None:
     parser.add_argument("--target", choices=["local", "dev-box", "both"])
     parser.add_argument("--prepare-only", action="store_true")
     parser.add_argument("--install", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--feishu-runtime-mode", choices=["local", "always-on"])
     args = parser.parse_args()
     if args.install:
-        install(args.install.resolve())
+        install(args.install.resolve(), args.feishu_runtime_mode)
         return
     if not args.target and not args.prepare_only:
         parser.error("Specify --target local, dev-box or both")
@@ -294,7 +319,7 @@ def main() -> None:
     if args.prepare_only:
         return
     if args.target in ["local", "both"]:
-        install(archive)
+        install(archive, args.feishu_runtime_mode)
     if args.target in ["dev-box", "both"]:
         remote = run([
             "ssh", "-o", "BatchMode=yes", "dev-box", "mktemp -d /tmp/agentxray-deploy.XXXXXXXX",
@@ -303,9 +328,15 @@ def main() -> None:
             run([
                 "scp", "-q", str(archive), str(Path(__file__).resolve()), "dev-box:" + remote + "/",
             ])
+            runtime_argument = (
+                " --feishu-runtime-mode " + shlex.quote(args.feishu_runtime_mode)
+                if args.feishu_runtime_mode
+                else ""
+            )
             command = (
                 "python3 " + shlex.quote(remote + "/deploy.py")
                 + " --install " + shlex.quote(remote + "/" + archive.name)
+                + runtime_argument
             )
             print(run(["ssh", "-o", "BatchMode=yes", "dev-box", command]), flush=True)
         finally:

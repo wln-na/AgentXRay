@@ -140,6 +140,17 @@ GET /api/pet/state
 
 P1 不在本次落地范围，只在本 PRD 登记。
 
+#### 5.2.1 聚合成本约束（落地时必读）
+
+聚合天然是 O(活跃 session 数 × 单次全量解析)，每个 tick 都会 `getSession()`，而 `getSession()` 从字节 0 重新解析整个 JSONL。实测一个 41MB 的 `events.jsonl` 单次解析 340ms，几个活跃 session 就能把单核钉在 50% 以上。
+
+因此必须有两层缓存，缺一不可：
+
+- **文件级载荷缓存**（`withPayloadCache`，`lib/platforms/shared.js`）——按 `mtimeMs + size` 命中，解析结果原样复用。JSONL 只追加，所以"大小变了就重解析"既不会漏新内容，也让静止文件在热态下近乎免费（41MB 文件从 340ms 降到 0.03ms）。
+- **消息级缓存**（`pet-aggregator.js` 的 `MESSAGE_CACHE_TTL_MS`）——TTL 必须**大于** hub 的轮询间隔（`routes/pet.js` 的 `DEFAULT_INTERVAL_MS`）。两者曾经是 1500ms vs 2000ms，缓存保证在每个 tick 都是冷的，等于完全没生效。
+
+轮询间隔改小、或新增不同 `intervalMs|windowMs` 的 hub 时，要一并检查这两个数字。
+
 ## 6. 分阶段路线
 
 | 阶段 | 内容 | 验收 |

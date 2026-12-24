@@ -1,388 +1,337 @@
 # AgentXRay
 
-AI Agent 会话 X 光透视工具，支持 **OpenClaw**、**Codex**、**Claude Code**、**Claude Desktop**、**Hermes**、**OMP**、**DeepSeek Harness**、**Gemini CLI**、**Cursor**、**Doubao**、**WorkBuddy** 和 **Trae CN** —— 一个界面全搞定。
+**本地优先的多平台 Agent 会话检查器。**
 
-[English](README.md) | 中文
+直接读取 13 个 coding agent 的本地会话日志，统一查看消息、工具调用、执行 Trace、Token 用量与任务脉络。无需埋点，不改变 Agent 工作流。
 
-**[在线 Demo](https://alloevil.github.io/AgentXRay/)**（合成示例数据，非真实用户会话）
+[在线 Demo](https://alloevil.github.io/AgentXRay/) · [快速开始](#快速开始) · [核心能力](#核心能力) · [平台覆盖](#平台覆盖) · [数据与隐私边界](#数据与隐私边界) · [English](README.md)
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Node.js-18+-339933?style=flat&logo=node.js&logoColor=white" alt="Node.js" />
+  <img src="https://img.shields.io/badge/Node.js-22+-339933?style=flat&logo=node.js&logoColor=white" alt="Node.js" />
   <a href="https://github.com/alloevil/AgentXRay/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/alloevil/AgentXRay/test.yml?style=flat&logo=githubactions&logoColor=white&label=tests" alt="Tests" /></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/alloevil/AgentXRay"><img src="https://api.scorecard.dev/projects/github.com/alloevil/AgentXRay/badge" alt="OpenSSF Scorecard" /></a>
   <a href="https://github.com/alloevil/AgentXRay/releases/latest"><img src="https://img.shields.io/github/v/release/alloevil/AgentXRay?style=flat&logo=github&color=blue" alt="Release" /></a>
   <img src="https://img.shields.io/badge/license-MIT-00ccff?style=flat" alt="License" />
-  <img src="https://img.shields.io/github/stars/alloevil/AgentXRay?style=flat&logo=github&color=yellow" alt="Stars" />
 </p>
 
-## 为什么是 AgentXRay
+![会话工作区的项目列表、对话和会话概览](screenshots/main-view.png)
 
-AgentXRay 是一个 **local-first 的查看器，看的是你已经拥有的 agent 会话**。
+> 截图均使用合成数据。待办页另外补了几条示例，用来展示各个状态分组。
 
-LangSmith、Langfuse 这类观测平台面向的是*你自己写的* agent：接入 SDK、埋点插桩，trace 上报到托管后端。做自研 agent 时它们很好用 —— 但 Claude Code、Codex、Gemini CLI 这些现成的 CLI coding agent 不是你的代码，没法插桩。它们本来就把完整会话日志写在你的磁盘上，AgentXRay 直接读这些日志：零接入、零配置，数据不出本机。
+## AgentXRay 是什么
 
-相比自己翻原始日志，AgentXRay 把 12 个平台的数据源归一化到一个界面里：工具调用与结果自动配对、token 用量按会话汇总、跨平台全文搜索、prompt 提取、trace 时间线 —— 这些从一份 50MB 的会话日志里手工还原起来非常费劲。
+AgentXRay 把不同 Agent 的会话日志整理到同一个界面，方便你排查问题和复盘。
 
-如果你在生产环境构建和运营自己的 agent，请用 tracing 平台；如果你想看清 coding agent 到底干了什么，用 AgentXRay。
+- 这次会话到底调用了哪些工具，参数和结果是什么？
+- 时间花在模型推理、工具执行还是失败重试上？
+- 子 Agent 何时启动，和父会话是什么关系？
+- Token 用在哪里，成本大致是多少？
+- 一次长会话包含哪些任务，哪些还没有完成？
+- 哪些 Prompt 值得复用，是否能装回日常工作流？
 
-![Main View](screenshots/main-view.png)
+在支持的本机会话里，也可以继续对话，或从待办里发送一条跟进消息。
 
-## 功能特性
+## 核心能力
 
-- **多平台支持** — 一个界面统一查看 OpenClaw、Codex、Claude Code、Claude Desktop Agent/Cowork、Hermes、OMP、DeepSeek Harness、Gemini CLI、Cursor、Doubao、WorkBuddy 和 Trae CN 的会话日志（dsh 支持 v0 与 v4 的 `session[.vN].jsonl[.zstd]` 日志，多帧 zstd 透明解压；v1–v3 会标注为不支持，v5 会带错误保留在列表里，v4 的注入消息默认收进可展开的系统上下文区块，子代理会话挂在父会话的 🌳 chip 下，详情还带上下文占用卡；Gemini CLI 的 `/rewind` 回滚记录会先折叠，回滚掉的历史不会重复渲染；Cursor 的 agent 转写读自 `~/.cursor/projects`，子代理转写已排除，且记录本身无时间戳、以文件 mtime 为准）
-- **会话浏览** — 浏览 Agent 列表，搜索/过滤会话，查看消息历史
-- **框架说明页** — 「框架」标签页介绍各框架的 Agent 设计与会话存储方式：目录结构、文件格式、消息 schema、spawn 机制与会话生命周期，附跨平台对比总览（内容依据 `lib/platforms/` 解析器源码手工整理）
-- **工具调用检查** — 可展开的工具调用详情，包含参数和返回结果
-- **Trace 视图** — 每轮对话的耗时瀑布图：模型推理（蓝）与工具执行（绿，出错为红）一目了然，点击色条跳转到对应消息
-- **Prompt 提取** — 按 session 提取全部真人 prompt（自动过滤工具结果、斜杠命令、系统注入等噪音），按工作目录分组，支持搜索 / JSON 导出 / 复制
-- **Prompt 优化** — 相似 prompt 自动聚类成模板，结合 session 效果归因（轮次、工具调用、错误率），通过配置的 LLM 后端（设置里的 OpenAI 兼容端点，或本机 `claude` CLI 兜底）生成改写建议
-- **Prompt 资产库** — 把值得复用的 prompt 收进 `~/.agentxray/library`，支持标签 / 编辑 / 搜索，一键安装为 Claude Code、Codex、OMP 的原生 slash command（`$ARGUMENTS` 原样保留，在目标 CLI 里 `/名字 参数` 直接可用）
-- **全局搜索** — 一个搜索框同时搜索全部支持的平台，多关键词 AND 匹配，每条结果带平台色标 —— 包含从被 Claude Code 清理掉的会话里恢复出来的 prompt
-- **会话洞察** — 聚合分析面板：工具统计、错误聚类、每日趋势
-- **用量仪表盘** — 按本地日统计跨平台 token 消耗：输入、输出、缓存、Reasoning、估算 token、成本与含子代理的去重会话总数；默认跟随当前平台，也可切换全部平台，并使用设置里的自定义目录
-- **Spawn 追踪** — 检测并导航父子 Agent 之间的调用关系
-- **OMP 子 Agent** — OMP 会话派生的子 Agent 会在摘要区以标签列出，点击即可查看子 Agent 的完整对话
-- **消息时间线** — 可视化对话流程图，不同角色用不同颜色标识
-- **会话任务面板** — 结合显式任务记录和 LLM 语义归类。多条用户消息、多个 Codex turn 可以被归并为同一个任务，并按待开始、进行中、已完成展示，还可以跳回任务对应的证据消息
-- **Resume 命令** — 一键复制该会话在原 CLI 中的续跑命令（`codex resume`、`claude --resume`、`omp --resume=`）
-- **定位与打开** — 一键在 Finder 中定位会话日志；或通过深链直接跳到对应会话（codex → `codex://threads/<sessionId>` 直达 ChatGPT 应用中的会话，Codex 的 thread id 就是 rollout 的 session id；doubao → 在豆包工作客户端内打开 `https://www.doubao.com/chat/<conversationId>` 直达对应对话），否则打开宿主应用（claude-desktop → Claude、cursor → Cursor）、在新 iTerm2/Terminal 窗口续跑 CLI 会话（claude-code / omp）、用默认编辑器打开日志（Hermes 仅支持定位）。应用优先的平台在应用缺失时自动兜底（codex → 终端续跑；claude-desktop / cursor → 默认编辑器）。打开时若检测到其他进程正在写入该日志（即 "open in another app" 场景），界面会警告是哪个进程占用着。非 macOS 或失败时返回可复制的路径/命令兜底（仅 macOS；见 `/api/:platform/sessions/:id/open`）
-- **近期活动与会话时长** — 最近 3 分钟内有活动记录的会话会显示提示；这是基于最近活动时间的判断，不代表进程仍在运行。详情头部显示首末有效消息之间的时长及最近活动时间
-- **摘要可折叠** — 需要更多阅读空间时可折叠会话摘要
-- **自动刷新** — 会话列表和消息实时更新：SSE 实时推送新写入的行，列表与详情每 5 秒对账一次，即使推送中断视图也能自愈
-- **设置面板** — 在页面上直接配置各平台目录，保存到 localStorage，无需重启
-- **会话备份** — 增量归档会话日志到 `~/.agentxray/archive`，在设置面板一键触发（也会每天自动执行），未变化的文件自动跳过
-- **键盘导航** — 使用方向键在会话之间切换
+| 工作流 | 能做什么 |
+|---|---|
+| **会话浏览与搜索** | 浏览 13 个平台的会话、消息和项目；跨平台全文搜索历史消息、工具结果与已归档记录 |
+| **工具调用检查** | 展开工具参数和结果，查看调用耗时、错误状态与配对关系；缺失字段会明确显示，而不是伪造结果 |
+| **执行 Trace** | 按轮次生成瀑布图，区分模型推理与工具执行；从 Trace 跳回对应消息，检查慢点和失败点 |
+| **上下文与子 Agent** | 重建指定消息前的系统上下文；追踪 Spawn 关系、Codex/OMP/DSH/Claude Code 子会话及上下文占用 |
+| **任务与待办** | 将显式任务记录和用户消息归并为任务，展示进行中、待开始和已完成状态，并可跳回证据消息 |
+| **用量与质量分析** | 汇总输入、输出、缓存、Reasoning 和估算 Token 与成本；查看工具错误聚类、每日趋势、人工标注和可选的 LLM 评判 |
+| **Prompt 工作流** | 提取真人 Prompt、按工作目录分组、聚类相似模板、归因会话效果、生成改写建议，并存入可安装为 slash command 的资产库 |
+| **复盘与交付** | 实时跟随新增消息；导出 Markdown、自包含 HTML 或 OTLP JSON；复制 resume 命令、打开原会话或宿主应用；增量备份日志 |
 
-## 截图预览
+## 界面导览
 
-### 会话浏览
+点左上角 AgentXRay 旁边的菜单，可以在「会话」「待办」「分析」和「Prompt」之间切换。上面的截图是会话页，左边是项目和会话列表，中间是对话，右边是会话概览。展开对话里的「执行过程」，可以逐条查看工具调用。
 
-侧边栏用于浏览 Agent 和会话列表。每个会话卡片使用语义徽标区分 👤 用户消息、🤖 助手消息、🔧 工具调用和 🌳 派生子 Agent；右侧详情区展示会话元数据、消息历史、工具活动与耗时信息。
+### 从任务回看执行证据
 
-![Main View](screenshots/main-view.png)
+展开执行阶段可以看到本地生成的中文动作、结果和工具原文。Claude Code 中可识别的 Botmux 发送记录会显示回执状态；没有投递证据时，不把助手回复当成已送达。右侧「任务」提供进度和异常线索，可跳回对应记录。
 
-### 工具调用检查
+打开会话或任务栏不会请求模型。在本机主会话中，主动分析或提问并确认发送目标后，才会将选取的脱敏片段和问题发送到配置的 OpenAI 兼容服务。此功能不会回退到命令行代理，也不会向原会话发消息。新记录不会自动触发重新分析。
 
-在对话中直接展开工具调用，即可查看结构化参数和配对结果，同时保留前后消息上下文。
+### 会话轨迹
 
-![Tool Calls](screenshots/tool-calls.png)
+在会话顶部切到「轨迹」，可以沿时间线查看模型何时回复、每次工具调用花了多久。点其中一项就能打开详情。
 
-### Spawn 追踪
+![会话轨迹中的模型回复和工具执行时间线](screenshots/tool-calls.png)
 
-含有子 Agent 的会话会显示可点击的 🌳 spawn 徽标。点击后会选中该会话并将右侧详情区切换到 Trace 视图，在模型与工具活动旁展示子 Agent span。
+![展开执行阶段查看中文动作和结果](screenshots/session-intelligence.png)
 
-![Spawn Tracking](screenshots/spawn-tracking.png)
+### 待办
 
-### 多平台支持
+看板把各会话的事项按状态分组。点开一项，就能查看关联会话和证据。发送跟进消息后，可以在「介入记录」里查看回执和推进状态。
 
-通过顶部平台切换栏一键切换 OpenClaw、Codex、Claude Code、Claude Desktop、Hermes、OMP、DeepSeek Harness、Gemini CLI、Cursor、Doubao、WorkBuddy 和 Trae CN；侧边栏与详情区会按各平台的原生本地数据源更新。
+![按五种状态分组的待办看板](screenshots/todo-board.png)
 
-![Codex View](screenshots/codex-view.png)
+### 分析
 
-### 设置面板
+「全局分析」汇总当前平台的工具调用、错误和 Token 用量。也可以切到「会话分析」细看单个会话，或在「用量」里查看每日统计。
 
-在 Settings 中配置各平台日志目录、可选 LLM 后端和会话备份。目录设置保存到 localStorage，无需重启服务即可生效。
+![全局分析中的工具统计、错误聚类和 Token 总量](screenshots/analysis-overview.png)
 
-![Settings](screenshots/settings-panel.png)
+### Prompt
+
+「发现」按工作目录列出从会话历史提取的 Prompt。「分析」可以把相似的 Prompt 归为一组。「已安装资产」用来管理可复用的 Prompt。
+
+![发现页按工作目录列出历史 Prompt](screenshots/prompt-workflow.png)
+
+「Frameworks」参考窗口列出了各平台的日志格式、存储位置和支持的操作。桌面宠物是 `desktop/` 下独立维护的 Electron 子包。
 
 ## 快速开始
 
-**方式一 — 通过 npm 使用 npx**（包发布到 npm 后可用）
+**1. 先看在线 Demo**
+
+打开 [alloevil.github.io/AgentXRay](https://alloevil.github.io/AgentXRay/)。Demo 使用合成会话数据，只读，部分需要本机文件、LLM 后端或持久化写操作的功能不可用。
+
+**2. 检查自己的日志**
+
+需要 Node.js ≥ 22：
 
 ```bash
-npx @alloevil/agent-xray            # 默认 http://localhost:3800
-npx @alloevil/agent-xray --port 3900 --host 127.0.0.1
+npx @alloevil/agent-xray
 ```
 
-全局安装（`npm i -g @alloevil/agent-xray`）后可直接使用 `agentxray` 命令。
+打开 [http://localhost:3800](http://localhost:3800)。服务默认只监听 `127.0.0.1`；AgentXRay 会自动读取各平台的标准目录，也可以在设置中改成自定义路径。
 
-**方式二 — 直接从 GitHub 运行 npx**（现在即可用，无需克隆）
-
-```bash
-npx github:alloevil/AgentXRay
-```
-
-首次运行会在本地构建 Web UI（约一分钟），之后会复用缓存。
-
-**方式三 — 源码运行**
+**3. 从源码运行**
 
 ```bash
 git clone https://github.com/alloevil/AgentXRay.git
 cd AgentXRay
-npm install               # 首次安装会自动构建 Web UI
+npm ci
 npm start
 ```
 
-打开 http://localhost:3800
+**平台补充说明**
 
-### 通过 SSH 使用远程 Ollama 模型
+- DeepSeek Harness 的 `.jsonl.zstd` 日志需要 Node.js ≥ 22.15 的内置 zstd；未压缩日志可在受支持的 Node 版本上读取。
+- Doubao 首次刷新需要 `dfindexeddb` 或 `uv`，用于只读解析 Chromium IndexedDB。
+- 在线语音是可选的网络功能；不需要语音时无需安装 `@andresaya/edge-tts`。
 
-AgentXRay 可以通过 SSH 隧道调用远程开发机上的 Ollama。请将
-`your-ssh-host` 替换成你本机 SSH 配置中的主机别名。不要把个人主机名、API
-Key 或本地模型配置提交到仓库。下面的命令会把远程 Ollama 端口映射到本机
-`127.0.0.1:18000`：
+## 在一个窗口查看多台服务器
 
-```bash
-# 终端 1：保持 SSH 隧道运行
-ssh -fNT \
-  -o ExitOnForwardFailure=yes \
-  -o ServerAliveInterval=30 \
-  -o ServerAliveCountMax=3 \
-  -L 127.0.0.1:18000:127.0.0.1:11434 \
-  your-ssh-host
+![统一聊天阅读布局，左侧按服务器与项目分组，顶部独立筛选服务器和平台](screenshots/federated-sessions.png)
 
-# 通过隧道检查远程 Ollama 模型
-curl http://127.0.0.1:18000/v1/models
+每台远程服务器运行同一套完整 AgentXRay（Node.js 22+ 和 `frontend/dist` 前端构建产物），监听 `127.0.0.1:3800`。从源码部署时，在远端运行 `npm ci`、`npm run build:ui`，再运行 `npm start`。已有前端产物的发行包无需重复构建，也不需要单独开发远程程序。本机界面不负责安装或启动远程服务。
 
-# 终端 2：从源码目录启动 AgentXRay
-npm start
-```
+在本机 `~/.ssh/config` 中准备专用别名，例如 `agentxray-example`，避免继承其他端口转发规则。先在终端核对服务器身份，并确认能够无需交互登录。在**设置 → 服务器管理**中填写显示名称、SSH 别名和远端 AgentXRay 端口，再连接。隧道由本机 AgentXRay 创建和维护，两端服务均无需开放公网端口。
 
-在 AgentXRay 中打开 **设置 → LLM 接口**，新增一个名为 `local` 的 profile，
-然后填写：
+进入**会话**默认查看本机。顶部服务器下拉框可切换某台服务器、全部服务器，或选择多台服务器；平台下拉框独立支持全部平台和单个平台。各来源共用左侧项目与会话列表、中间聊天阅读区和可展开的详情侧栏；列表与标题标明来源，不同服务器的同名项目分别展示。远程对话复用消息阅读、执行过程折叠、查找、阅读顺序和对话目录。搜索会遍历符合条件的会话，超过 100 条仍可继续翻页。部分来源离线时，会显示错误，同时保留其他来源的结果。当前对话支持实时更新，重新连接后会读取缺失的消息页。
 
-```text
-Base URL：http://127.0.0.1:18000/v1
-模型名：qwen2.5:7b-instruct-q4_K_M
-API Key：留空
-```
+远程会话只读。选中本机会话时保留原有发送、删除、导出和分析能力；选中远程会话时显示只读提示，不展示本机操作。各服务器读取自己的平台默认目录或启动时配置的目录；本机目录设置不修改远端目录。不支持多服务器协议版本 1 的旧版 AgentXRay 会显示不兼容。
 
-多个 profile 可以同时保存。例如，可以让会话任务归类使用远程 Ollama，
-而 Prompt 改写使用单独的云端 API。个人配置文件的结构如下：
+本机只持久保存连接配置，位置是 `~/.agentxray/federation/sources.json`。取回的远程消息和分页快照只保存在内存中，接口要求浏览器不要缓存响应。分页快照五分钟后失效，每个快照存储最多占用 64 MiB；超过限制会提示缩小查询范围。不会通过 SFTP 在本机复制一份日志，也不提供离线远程历史。远端 AgentXRay 仍在各自服务器上维护正常的索引、缓存和设置。
 
-```json
-{
-  "version": 2,
-  "activeProfile": "local",
-  "profiles": {
-    "local": {
-      "type": "openai-compatible",
-      "baseUrl": "http://127.0.0.1:18000/v1",
-      "model": "qwen2.5:7b-instruct-q4_K_M",
-      "apiKey": ""
-    },
-    "cloud": {
-      "type": "openai-compatible",
-      "baseUrl": "https://your-provider.example/v1",
-      "model": "your-cloud-model",
-      "apiKey": "your-local-secret"
-    }
-  },
-  "routes": {
-    "sessionTasks": "local",
-    "promptRewrite": "cloud",
-    "promptAnalysis": "cloud",
-    "libraryName": "local"
-  }
-}
-```
+> **术语说明**
+>
+> - SSH 隧道：借助已有的安全登录连接转发请求，让本机访问远端只对本机开放的 AgentXRay 服务。
+> - SFTP：通过 SSH 传输文件的方式；此方案通过远端服务读取会话，不同步原始日志文件。
+> - 分页快照：暂存在内存中的一次查询结果，保证翻页时不会因为新增会话而重复或漏掉条目。
 
-文件保存在 `~/.agentxray/llm.json`，位于仓库之外。不要提交这个文件，
-也不要把真实 API Key 写进 README 示例。
+## 典型场景
 
-Base URL 填到 `/v1` 即可，AgentXRay 会自动追加 `/chat/completions`。
-模型名必须使用 `/v1/models` 返回的准确 id。需要切换模型时，例如可以改为
-`deepseek-r1:7b`。
+- **检查失败原因**：先看 Trace 中的错误工具和耗时，再展开参数、结果与上下文，定位重试或无效调用。
+- **核对完成情况**：按任务和待办检查会话是否仍有未完成项，并跳回对应证据消息。
+- **比较多个 Agent**：在同一策略下查看 Claude Code、Codex、Cursor、Gemini CLI 等平台的消息和用量。
+- **沉淀 Prompt**：从历史会话提取真实 Prompt，聚类后改写并安装为 Claude Code、Codex 或 OMP 的 slash command。
+- **交付复盘材料**：导出 Markdown、HTML 或 OTLP，把一次会话交给同事、Issue 或下游观测系统。
 
-SSH 隧道只在运行 AgentXRay 的本机有效。实际的 endpoint 和模型选择属于
-个人配置，保存在仓库之外的 `~/.agentxray/llm.json` 中。如果隧道断开，
-重新执行上面的 `ssh -fNT` 命令后，LLM 相关功能即可恢复。查看或停止隧道：
+## 平台覆盖
 
-```bash
-pgrep -af '127.0.0.1:18000:127.0.0.1:11434'
-kill <ssh-pid>
-```
+| 平台 | 主要本地数据源 |
+|---|---|
+| OpenClaw | `~/.openclaw/agents` |
+| Codex | `~/.codex/sessions` + `~/.codex/archived_sessions` |
+| Claude Code | `~/.claude/projects` |
+| Claude Desktop Agent/Cowork | `~/Library/Application Support/Claude-3p/local-agent-mode-sessions` |
+| Hermes | SQLite：`~/.hermes/state.db` |
+| OMP | `~/.omp/agent/sessions` |
+| DeepSeek Harness | `~/.dsh/sessions`，同时识别 `DSH_HOME` |
+| Gemini CLI | `~/.gemini/tmp` |
+| Cursor | `~/.cursor/projects` |
+| Doubao | Chromium IndexedDB + `.sessions/*/agents/*/system/trajectory.jsonl` |
+| WorkBuddy | `~/.workbuddy/projects` |
+| Trae CN CLI | `~/.trae/cli/sessions`；不支持读取 Trae IDE 的加密数据库 |
+| GitHub Copilot | `~/.copilot/session-state`，读取 Copilot CLI / VS Code agent host 共用事件流 |
 
-## 使用方法
+平台日志格式会随版本变化。AgentXRay 对无法识别或不完整的记录会显示错误、空态或缺失标记，不会猜测不存在的参数、结果或 Token。
 
-### 基本流程
+### 平台能力差异
 
-1. **选择平台** — 点击顶部 `OpenClaw`、`Codex`、`Claude Code`、`Claude Desktop`、`Hermes`、`OMP`、`DeepSeek Harness`、`Gemini CLI`、`Cursor`、`Doubao`、`WorkBuddy` 或 `Trae CN`
-2. **选择 Agent** — OpenClaw 平台下，从下拉菜单选择 Agent（如 `xiaot`、`mimo`）
-3. **浏览会话** — 会话按时间倒序排列，每张卡片显示：
-   - 时间戳和状态（`active` / `archived`）
-   - 消息计数：👤 用户、🤖 助手、🔧 工具调用
-   - 🔗 Spawn 标记（如果该会话产生了子 Agent）
-4. **查看消息** — 点击会话加载完整对话
-5. **检查工具调用** — 点击 `🔧 tool_name` 按钮展开参数/结果
-6. **导航 Spawn** — 点击 🔗 链接跳转到子 Agent 会话
+平台适配器会单独声明能力。空白表示该平台不支持对应操作。
 
-### Prompt 视图
+| 平台 | 搜索 | 上下文 | 备份 | Spawn | 跟随 | 打开 | 发送 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| OpenClaw | ✓ |  | ✓ | ✓ | ✓ |  |  |
+| Codex | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Claude Code | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Claude Desktop | ✓ | ✓ | ✓ |  | ✓ | ✓ |  |
+| Hermes | ✓ |  |  |  | ✓ |  |  |
+| OMP | ✓ |  | ✓ | ✓ | ✓ | ✓ |  |
+| DeepSeek Harness | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| Gemini CLI | ✓ |  | ✓ |  | ✓ | ✓ |  |
+| Cursor | ✓ |  | ✓ |  | ✓ | ✓ |  |
+| Doubao | ✓ |  | ✓ |  | ✓ | ✓ |  |
+| WorkBuddy | ✓ |  | ✓ |  | ✓ | ✓ |  |
+| Trae CN | ✓ |  | ✓ |  | ✓ | ✓ |  |
+| GitHub Copilot | ✓ |  |  |  | ✓ |  |  |
 
-点击顶部 **Prompts** 标签（Sessions / Insights 旁），即可看到所有 session 的真人 prompt，按 session 所属工作目录分组。工具结果、斜杠命令回显、系统提醒、任务通知等噪音会被自动过滤。
+`发送`是把用户请求写入被监控会话的介入路径，目前只有 Codex 和 Claude Code 提供这一介入适配器。会话输入框和飞书续聊单独检查每个会话的可用性。`打开`会根据平台和操作系统打开宿主应用、恢复 CLI 会话或定位原始日志文件。
 
-- **预览与展开** — 每个 session 行内直接预览首条 prompt，点击展开完整列表（markdown 渲染）
-- **搜索** — 实时过滤 prompt / 目录 / session
-- **Export JSON** — 导出全部提取的 prompt 用于离线处理
-- **分析优化** — 相似 prompt 聚类成模板，结合每个模板的 session 效果归因（平均轮次、工具调用、错误率），由配置的 LLM 生成模板改写建议。在设置里配 OpenAI 兼容端点（或本机 [`claude` CLI](https://claude.com/claude-code) 兜底）；两者都没有时聚类和归因表格仍可用
-- **优化单条** — 悬停任意 prompt 点击「优化」，内联生成 LLM 改写版本
+## 数据与隐私边界
 
-### 键盘快捷键
-
-| 按键 | 操作 |
-|------|------|
-| `↑` / `↓` | 在会话间切换 |
-| `Enter` | 选中高亮的会话 |
-
-### 过滤与搜索
-
-- **搜索框** — 按 ID 或内容过滤会话
-- **包含已归档** — 切换显示/隐藏已归档（`.reset.*` / `.deleted.*`）会话
-- **自动刷新** — 自动轮询获取新会话和消息
-- **自动滚动** — 新内容到达时自动滚动到最新消息
+- **默认本地解析**：会话解析、搜索、Trace、任务和用量汇总都在本机完成；不要求接入 SDK、插件或托管观测后端。
+- **默认只读原始日志**：浏览、搜索、Trace、任务和分析不会改写平台日志。用户明确发送介入请求后，Codex 和 Claude Code 适配器会把请求写入目标会话。搜索索引、用量索引、任务缓存、Prompt 资产、生命周期记录和备份写入 `~/.agentxray/`。
+- **LLM 功能按需外发**：Prompt 改写、任务语义归类、LLM 评判等只在用户配置并触发后，把必要文本发送到所选 OpenAI 兼容端点；也可以使用本机 `claude` CLI。
+- **语音功能按需联网**：启用服务端语音合成时，待读文本会发送到 Microsoft Edge 在线 TTS，音频缓存在本机；默认“固定 Edge”，失败时提示。设置中选择“允许降级”后，失败时才尝试系统语音并提示音色可能变化。
+- **远程访问必须经过 HTTPS 代理和登录**：AgentXRay 始终只监听 `127.0.0.1`；要让手机跨网络访问，请用 Tailscale Serve、Cloudflare Tunnel 等把 HTTPS 流量代理到本机，并配置 `AXR_HTTPS_ORIGIN` 与至少 12 位的 `AXR_AUTH_PASSWORD`。不要把 3800 直接暴露到公网。
+- **飞书通知无需远程端口**：如手机无法安装 Tailscale，可使用独立飞书机器人。电脑主动连接飞书，手机不需要直连电脑。
+- **数据完整度取决于上游**：平台没有记录的 thinking、工具参数、结果、时间戳或 usage 无法还原；成本是基于可识别 Token 和内置单价的估算，不等同于账单。
 
 ## 配置
 
-### 默认目录
-
-| 平台        | 默认路径                      |
-|-------------|-------------------------------|
-| OpenClaw    | `~/.openclaw/agents`          |
-| Codex       | `~/.codex/sessions`           |
-| Claude Code | `~/.claude/projects`          |
-| Claude Desktop | `~/Library/Application Support/Claude-3p/local-agent-mode-sessions` |
-| Hermes      | `~/.hermes`                   |
-| OMP         | `~/.omp/agent/sessions`       |
-| DeepSeek Harness | `~/.dsh/sessions`（同时识别 `DSH_HOME`） |
-| Gemini CLI  | `~/.gemini/tmp`               |
-| Cursor      | `~/.cursor/projects`          |
-| Doubao      | `~/Library/Application Support/Doubao/Profile 2/.doubao/agent_mode/workspace/.sessions` |
-| WorkBuddy   | `~/.workbuddy/projects`       |
-| Trae CN     | `~/.trae/cli/sessions`       |
-
-### 自定义目录
-
-**通过页面设置：** 点击侧边栏的齿轮图标，为每个平台设置自定义路径。保存到 localStorage，无需重启服务。
-
-**通过环境变量：**
+### 手机远程访问（推荐 Tailscale）
 
 ```bash
-OPENCLAW_DIR=/custom/path/openclaw \
-CODEX_DIR=/custom/path/codex \
-CLAUDE_CODE_DIR=/custom/path/claude \
-CLAUDE_DESKTOP_DIR=/custom/path/claude-desktop/local-agent-mode-sessions \
-HERMES_DIR=/custom/path/hermes \
-OMP_DIR=/custom/path/omp \
-DSH_DIR=/custom/path/dsh/sessions \
-GEMINI_DIR=/custom/path/gemini/tmp \
-DOUBAO_DIR=/custom/path/doubao/.sessions \
-WORKBUDDY_DIR=/custom/path/workbuddy/projects \
-TRAE_DIR=/custom/path/trae/cli/sessions \
+AXR_HTTPS_ORIGIN=https://你的-tailscale-主机名.ts.net \
+AXR_AUTH_PASSWORD='至少12位的随机密码' \
 npm start
 ```
 
-**通过 API：** 列表和详情接口可附加 `?dir=/absolute/path` 参数；用量接口使用各平台目录参数（如 `?codexDir=/custom/path`）。
+反向代理必须把请求转发到 `http://127.0.0.1:3800`，保留 `Host`，并设置 `X-Forwarded-Proto: https`。首次打开 HTTPS 地址后登录；会话使用 `HttpOnly` Cookie，写请求还需要同源 CSRF 校验。Tailscale 本身不在 AgentXRay 中安装或配置，请按其文档启用 `tailscale serve https / http://127.0.0.1:3800`。
 
-## API
+### 飞书主动通知
 
-| 接口 | 说明 |
-|------|------|
-| `GET /api/agents` | 获取 OpenClaw Agent 列表 |
-| `GET /api/openclaw/sessions?agent=<name>` | 获取指定 Agent 的会话列表（`{ sessions, page }`，与其它平台同形） |
-| `GET /api/openclaw/sessions/:id?agent=<name>` | 获取指定 Agent 的会话分页窗口 |
-| `GET /api/codex/sessions` | 获取 Codex 会话列表 |
-| `GET /api/codex/sessions/:id` | 获取 Codex 会话消息详情 |
-| `GET /api/claude-code/sessions` | 获取 Claude Code 会话列表 |
-| `GET /api/claude-code/sessions/:id` | 获取 Claude Code 会话消息详情 |
-| `GET /api/claude-desktop/sessions` | 获取 Claude Desktop Agent/Cowork 会话列表 |
-| `GET /api/claude-desktop/sessions/:id` | 获取 Claude Desktop Agent/Cowork 会话消息详情 |
-| `GET /api/hermes/sessions` | 获取 Hermes 会话列表 |
-| `GET /api/hermes/sessions/:id` | 获取 Hermes 会话消息详情 |
-| `GET /api/omp/sessions` | 获取 OMP（oh-my-pi）会话列表 |
-| `GET /api/omp/sessions/:id` | 获取 OMP 会话消息详情 |
-| `GET /api/dsh/sessions` | 获取 DeepSeek Harness 根会话列表（`?include_subagents=1` 含子代理） |
-| `GET /api/dsh/sessions/:id` | 获取 DeepSeek Harness 会话消息详情（含 `contextMessages` 与 `contextUsage`） |
-| `GET /api/dsh/sessions/:id/children` | 获取直接子代理列表 |
-| `GET /api/dsh/sessions/:id/children/:childId` | 获取直接子代理的消息详情 |
-| `GET /api/gemini/sessions` | 获取 Gemini CLI 会话列表 |
-| `GET /api/gemini/sessions/:id` | 获取 Gemini CLI 会话消息详情 |
-| `GET /api/cursor/sessions` | 获取 Cursor agent 转写列表（不含子代理） |
-| `GET /api/cursor/sessions/:id` | 获取 Cursor agent 会话消息详情 |
-| `GET /api/doubao/sessions` | 获取按项目分组的 Doubao 会话列表 |
-| `GET /api/doubao/sessions/:id` | 获取合并后的 Doubao IndexedDB + trajectory 消息 |
-| `GET /api/spawn-map` | 获取扁平的 Agent spawn 关系图 |
-| `GET /api/spawn-tree` | 获取完整的分层 spawn 树 |
-| `GET /api/spawn-tree/:sessionId` | 获取以指定会话为根的 spawn 子树及其父节点 |
-| `GET /api/insights` | 聚合分析（工具统计、错误聚类、趋势） |
-| `GET /api/usage/daily` | 每日 token 用量：输入 / 输出 / 缓存 / Reasoning / 估算 token、成本与含子代理的去重会话数（`days=1-90`，`platform=all` 或平台 ID；支持各平台目录覆盖参数） |
-| `GET /api/tools/audit` | 获取工具使用与健康状态汇总 |
-| `GET /api/prompts` | 按目录分组的各 session 真人 prompt |
-| `GET /api/prompts/analyze` | 模板聚类 + 效果归因 + LLM 建议（`?refresh=1` 重算，`?skipLlm=1` 仅聚类） |
-| `POST /api/prompts/rewrite` | 通过配置的 LLM 后端改写单条 prompt（`{ "text": "..." }`；无可用后端时返回 503 及配置指引） |
-| `GET /api/prompts/hidden` | 获取已隐藏 prompt 的 hash 与预览 |
-| `POST /api/prompts/hidden` | 隐藏单条 prompt（`text`）或批量 prompt（`texts`） |
-| `DELETE /api/prompts/hidden/:hash` | 按 hash 恢复已隐藏 prompt |
-| `GET/PUT /api/settings/llm` | LLM profile 与按功能路由配置，持久化在 `~/.agentxray/llm.json`（API Key 不回显） |
-| `GET /api/search` | 会话全文搜索（`?platform=all` 一次搜索全部平台，多关键词 AND） |
-| `GET /api/codex/sessions/:id/children` | 获取 Codex 会话派生的子 Agent 列表 |
-| `GET /api/codex/sessions/:id/children/:name` | 获取指定 Codex 子 Agent 的消息详情 |
-| `GET /api/claude-code/sessions/:id/children` | 获取 Claude Code 会话派生的子 Agent 列表 |
-| `GET /api/claude-code/sessions/:id/children/:name` | 获取指定 Claude Code 子 Agent 的消息详情 |
-| `GET /api/omp/sessions/:id/children` | 获取 OMP 会话派生的子 Agent 列表 |
-| `GET /api/omp/sessions/:id/children/:name` | 获取指定 OMP 子 Agent 的消息详情 |
-| `GET /api/:platform/sessions/:id/context?messageIndex=N` 或 `?messageId=…` | 重建指定消息前的上下文（支持 `codex`、`claude-code`、`claude-desktop`；OpenClaw 用 `?agent=<name>`） |
-| `GET /api/:platform/sessions/:id/context?messageIds=a,b,c` | 批量上下文重建（最多 200 个 id，只解析一次）→ `{ snapshots, errors }` |
-| `GET /api/:platform/sessions/:id/full?agent` | 获取完整会话全文（`complete: true`，不含 `messagePage`）—— 需要全部消息时显式走此端点 |
-| `POST /api/:platform/sessions/:id/open?agent` | 一键定位/打开会话（全部平台；OpenClaw 用 `?agent=<name>`；`{ "action": "locate" \| "open" }`）：locate 在 Finder 中定位日志；open 通过深链直接跳到对应会话（codex → `codex://threads/<sessionId>` 直达 ChatGPT 应用中的会话；doubao → 在豆包工作客户端内打开 `https://www.doubao.com/chat/<conversationId>` 直达对应对话），或打开宿主应用（claude-desktop→Claude、cursor→Cursor）、在新终端窗口续跑 CLI 会话（claude-code/omp）或用默认编辑器打开日志。应用优先的平台在应用缺失时自动兜底（codex→终端续跑；claude-desktop/cursor→默认编辑器）；若打开时检测到其他进程正在写入日志，响应带 `hint`（占用进程），前端据此提示 "open in another app"。仅 macOS —— 非 macOS 或失败时返回可复制的 `fallback` 路径/命令 |
-| `GET /api/:platform/sessions/:id/export?format=md\|html` | 将脱敏后的会话导出为 Markdown 或自包含 HTML |
-| `GET /api/otlp/:platform/:sessionId` | 将支持的平台会话导出为 OTLP 兼容 JSON |
-| `GET /api/watch` | 通过 Server-Sent Events 实时推送会话更新 |
-| `GET /api/library` | 获取资产库 prompt 列表（含各目标的安装状态） |
-| `GET /api/library/usage` | 获取 prompt 资产库使用统计 |
-| `GET /api/library/fabric-patterns` | 获取可用 Fabric 模式及导入状态 |
-| `POST /api/library/import-fabric` | 将选定 Fabric 模式导入 prompt 资产库 |
-| `POST /api/library` | 新建 prompt（`{ "name": "...", "content": "...", "description": "...", "tags": [...] }`） |
-| `PUT /api/library/:name` | 更新 / 重命名 prompt（`newName`、`content`、`description`、`tags`），已安装的副本同步刷新 |
-| `DELETE /api/library/:name` | 删除 prompt 及其已安装的 slash command |
-| `POST /api/library/:name/install` | 安装为 slash command（`{ "targets": ["claude", "codex", "omp"] }`） |
-| `POST /api/library/:name/uninstall` | 卸载已安装的 slash command（请求体同上） |
-| `GET /api/library/:name/history` | 获取单条资产库 prompt 的 Git 版本历史 |
-| `GET /api/library/:name/history/:hash` | 获取指定版本的资产库 prompt |
-| `POST /api/library/suggest-name` | 通过配置的 LLM 后端为 prompt 生成库内命名（`{ "text": "..." }`，无可用后端时返回 `null`） |
-| `POST /api/backup` | 执行一次增量备份到 `~/.agentxray/archive` |
-| `GET /api/backup/status` | 归档统计：文件数、总字节数、最近备份时间 |
+![飞书设置中的合成会话、群异常恢复和打开群入口](screenshots/feishu-topics.png)
 
-所有列表和详情接口均支持 `?dir=` 参数来覆盖默认目录；`/api/usage/daily` 使用各平台目录参数（如 `?codexDir=/custom/path`）。
+首次配置只允许扫码创建新的独立应用，不会读取或覆盖其他项目的飞书机器人：
 
-会话列表已分页，返回 `{ sessions, page }`（`page`：`total`、`limit`、`start`、`end`、`hasMore`、`nextBefore`；默认 limit 100，最大 200）。会话详情同样是窗口：`messagePage` 始终存在（默认 limit 60，最大 200），两者共用 `before` 游标；需要完整全文时显式请求 `/…/full`——省略 `limit` 不再等同于「返回全部」。OpenClaw 与其它平台走同一套 `/api/:platform/...` 路由，`agent` 通过查询参数传入（`?agent=<name>`）；`GET /api/agents` 仍用于列出 OpenClaw 的 Agent 名称。
+```bash
+# 只接收 Agent 完成、等待确认和失败摘要
+npm run feishu -- setup
 
-## 技术栈
+# 开启飞书入站消息；仅限扫码创建者本人
+npm run feishu -- setup --replies    # 开启本人私聊和群内 @应用入站消息
 
-- **后端：** Node.js + Express
-- **前端：** `frontend/` 下的 React + Vite + TypeScript（唯一 UI，服务自 `frontend/dist`）
-- **Legacy UI（已退役）：** `public/` 下的原版 vanilla HTML/CSS/JS 应用已删除，`/legacy` 不再提供服务，也不再有「两套 UI 如何选择」的问题。共享逻辑（格式化、trace 构建、markdown/转义管线）仍单一源在 `frontend/src/lib/pure.ts` 与 `frontend/src/lib/markdown.ts`，`public/js/pure.js` 由其生成（`npm run build:pure`，也包含在 `build:ui` 中），作为 Node 测试直接 `require()` 的打包产物。
-- **数据：** 直接从磁盘读取 JSONL 会话文件 / SQLite 数据库；每日用量在 `~/.agentxray/usage-index.sqlite` 维护日粒度派生索引，只存 rollup，不存 prompt，且不进入默认会话备份
-- **零外部 CDN** — 完全自包含，离线可用
+# 配置完成后发送不含会话内容的测试消息
+npm run feishu -- test
+```
 
-## 支持的日志格式
+然后重启 AgentXRay，在页面「设置 → 飞书通知」中关注当前会话。首次关注只建立基线，不会补发历史记录。通知摘要会遮蔽常见密钥并限制长度。被跟踪的 session 会创建独立私有群，所有被跟踪 session 共用一个驾驶舱群。创建者本人可以在 session 群发送普通文本或 `@` 飞书应用继续会话。只有一个可回复 session 时，也可以直接私聊机器人发送后续指令。多个 session 时，先用 `/sessions` 查看绑定列表，再在机器人私聊或驾驶舱发送 `/send <绑定编号> <指令>` 指定目标。凭证和状态保存在 `~/.agentxray/feishu/`，不会进入仓库。
 
-| 平台 | 格式 | 路径模式 |
-|------|------|----------|
-| OpenClaw | JSONL | `~/.openclaw/agents/{agent}/sessions/{id}.jsonl` |
-| Codex | JSONL | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`（rollout 文件名内嵌会话 id：`rollout-<timestamp>-<sessionId>.jsonl`） |
-| Claude Code | JSONL | `~/.claude/projects/{project-slug}/*.jsonl`（子 Agent 位于 `{sessionId}/subagents/`） |
-| Claude Desktop | 元数据 JSON + JSONL | `~/Library/Application Support/Claude-3p/local-agent-mode-sessions/**/local_*.json` + 关联的 `.claude/projects/**/{cliSessionId}.jsonl` |
-| Hermes | SQLite | `~/.hermes/state.db` |
-| OMP | JSONL | `~/.omp/agent/sessions/*/{timestamp}_{id}.jsonl` |
-| DeepSeek Harness | JSONL / zstd 压缩 JSONL | `~/.dsh/sessions/{project}/{id}/session[.vN].jsonl[.zstd]` |
-| Gemini CLI | JSONL | `~/.gemini/tmp/{projectHash}/chats/session-*.jsonl` |
-| Cursor | JSONL | `~/.cursor/projects/{project-slug}/agent-transcripts/{id}/{id}.jsonl`（`{id}/subagents/` 下的子代理转写已排除；人类提问包裹在 `<user_query>` 中，记录无时间戳、以 mtime 为准） |
-| Doubao | Chromium IndexedDB + JSONL trajectory | `~/Library/Application Support/Doubao/Profile 2/IndexedDB/chrome_doubao-chat_0.indexeddb.leveldb` + `.sessions/{id}/agents/*/system/trajectory.jsonl` |
-| WorkBuddy | JSONL | `~/.workbuddy/projects/{project}/{sessionId}.jsonl` |
-| Trae CN CLI | JSONL（Codex rollout 同构格式） | `~/.trae/cli/sessions/YYYY/MM/DD/rollout-*.jsonl` |
+豆包工作和 WorkBuddy 可在「设置 → 飞书通知与续聊」中为当前主会话选择「仅通知」。需要远程续聊时，先运行自检，再选择「通知并允许回复」升级绑定。首次绑定不会补发历史。WorkBuddy 另外提供 AgentXRay MCP 连接器，供 WorkBuddy 对话主动查询 AgentXRay 状态和调用受支持的会话发送工具。
 
-Doubao 使用 IndexedDB 作为实时项目、会话、消息与模型数据源，并用 trajectory 日志补充历史工具调用和 trace。首次刷新需要 `PATH` 中存在 `dfindexeddb` 或 `uv`；使用 `uv` 时，AgentXRay 会在 `~/.agentxray/cache` 下创建隔离的 Python 3.10 解析环境。
+- 豆包工作优先使用 `DOUBAO_DIR`，否则读取客户端当前用户目录，兼容旧版豆包。切换账号后重启 AgentXRay。通知无需登录命令行工具。续聊需要用同一账号登录官方豆包 CLI，程序默认查找 `~/.local/share/agentxray/tools/doubao/node_modules/.bin/doubao`，也可用 `AGENTXRAY_DOUBAO_CLI` 指定绝对路径。只有能导出原会话的账号才允许续聊。没有项目路径时使用独立空工作目录，不能假定原项目文件可用。
+- WorkBuddy 使用 MCP 连接器时，在 AgentXRay 项目目录运行 `node scripts/install-workbuddy-mcp.js`，配置写入 `~/.workbuddy/mcp.json`，保留其他连接器。打开 WorkBuddy「连接器 → 自定义连接器」，检查并信任 `agentxray`。CodeBuddy CLI 的 `~/.codebuddy/.mcp.json` 是单独的配置。连接器名称是 `agentxray`，提供飞书状态、会话列表、绑定和显式发送工具。MCP 是 WorkBuddy 主动调用 AgentXRay 的工具通道，不能单独把飞书消息注入 WorkBuddy 当前对话。WorkBuddy 原会话续聊仍以宿主原生通道自检结果为准，不能把 MCP 连接成功误判为原会话可回复。
 
-WorkBuddy 的会话日志没有原生 token usage 字段，因此不参与 token 用量估算；Trae CN 只支持 CLI rollout 日志，会读取其中的真实 `token_count`，不支持读取 Trae IDE 的加密 AI 会话库。dsh 的 `.jsonl.zstd` 日志是多个独立 Zstandard 帧的串联（每个持久化批次一帧）；AgentXRay 会扫描帧边界并逐帧解压，崩溃残留的尾部不完整帧会被容忍丢弃。v0 的规范文件名是 `session.jsonl[.zstd]`，更高代际是 `session.vN.jsonl[.zstd]`；目前完整支持 v0 和 v4。v1–v3 不做解析：列表会保留该会话并标注不支持，详情返回 422，并提示在 DeepSeek Harness 中打开以迁移到 v4；v5 会话也会保留在列表里并带错误信息，不会被静默丢掉，详情同样返回 422。v4 的注入消息（运行时上下文、时间上下文、技能目录等系统注入）不进入对话流，默认收进一个可展开的系统上下文区块；详情还会用 `request/context` 记录展示上下文窗口占用。子代理会话默认不铺在主列表，而是挂在父会话的 🌳 子 Agent chip 下；`?include_subagents=1` 可以把它们作为普通行返回。压缩日志超过 64 MB 时，详情接口返回 413，并提示改用导出或分段查看。读取压缩日志需要 Node.js ≥ 22.15（内置 zstd）；未压缩的 `session.jsonl` 在任何受支持的 Node 上都能读。
+离开电脑前，先在「设置 → 飞书通知与续聊」查看监控心跳、飞书监听、日志可读数量和原会话在线数量。Mac 本机可以选择「防止空闲睡眠」，允许熄屏并在限定时间内维持服务，合盖或手动睡眠仍会暂停。唤醒后 AgentXRay 会检查监控间隔、重新连接飞书并更新 `/queue` 状态，结果不明时不要重复发送。
 
-启用「包含已归档」后，还会显示 `.jsonl.reset.*` 和 `.jsonl.deleted.*` 的归档会话。
+电脑睡眠期间仍需持续工作时，必须把 AgentXRay 和目标 Agent 运行在不会随个人电脑睡眠停止的常驻节点，并设置 `AXR_FEISHU_RUNTIME_MODE=always-on`。只有常驻节点心跳、飞书监听、所有绑定的原会话都通过当前检查，状态才显示「可用」。本机模式会明确标记为电脑睡眠后不可用，不能把本机睡眠中的进程当作常驻服务。
+
+使用内置部署脚本时，可以传入 `--feishu-runtime-mode always-on`，将该设置写入目标服务配置。省略此参数会保留现有服务环境。
+
+私聊机器人发送 `/adopt`，在卡片中为每个会话选择「普通群」或「话题群」，再确认绑定。卡片首行有图例说明两种群类型的差异，每个会话占一行三列：第一列是脱敏后的会话标题和活跃状态，后两列分别是「普通群」和「话题群」按钮。普通群内所有消息都进入会话，适合单会话高频操作；话题群按话题隔离、互不打断，适合一个群管理多个会话。最多显示 10 项，5 分钟内有效，默认选中普通群。设置页绑定时也可以选择群类型。Codex 和 Claude Code 会创建或复用独立私有群，机器人在私聊中返回群链接；DSH 桌面应用运行本机 `@agentxray/dsh-bridge` 插件时，默认目录主会话可手动续聊。旧的仅通知绑定需要显式开启回复。发送 `/sessions` 打开绑定管理卡片，每行展示会话标题、编号末八位、平台和群类型，点击对应会话的「解绑」并确认。发送 `/help` 查看全部指令。
+
+已有应用需在「事件与回调 → 回调配置」用长连接订阅 `im.message.receive_v1` 和卡片回传交互 `card.action.trigger`，并开通 `im:chat:create` 建群权限，按需发布应用版本。群内只开通 `im:message.group_at_msg:readonly` 时需 @机器人。若卡片点击无响应，可发送 `/adopt text` 改用编号确认。设置页会显示最近一次入站事件的路由和结果，便于区分事件未到本机与 Agent 提交失败。
+
+续聊时，机器人在你的原消息上添加 👌（`OK`），表示已收到。私聊和独立群使用飞书卡片展示脱敏后的正文，支持标题、列表、代码块和表格，沿用 1,500 字符上限。飞书明确拒收卡片内容时会改发文字。会话忙、提交失败或送达不确定时会提示。表情需要应用身份权限 `im:message.reactions:write_only`，缺少权限时仍会提交指令。
+
+新建独立群和驾驶舱话题使用「会话标题 · 平台」。标题取自会话列表，可能来自首条用户请求。程序会隐藏常见密钥、移除个人目录并缩短标题。没有可用标题时显示平台和会话编号末八位。已有群不会自动改名。
+
+飞书的「全部未读」不能用来判断指令是否送达。👌 表示机器人收到了指令。要核对 Agent 是否接受指令，请查看「设置 → 飞书通知与续聊」里的最近入站结果。会话忙时指令会排队等待，机器人会发送一张可更新的状态卡片，提交成功、执行中、已回复或失败会更新同一张卡片，不会连续堆叠重复提示。发送 `/queue` 可查看全部指令；每条指令显示 24 字以内的脱敏摘要，方便区分具体是哪条消息，摘要不含密钥和个人路径，明文只保留在加密载荷中。
+
+每个被跟踪的会话在驾驶舱有一个独立话题。在话题内回复即可续聊，发送 `/status` 只查询绑定。无法识别的话题、冲突目标和重复短编号不会触发发送。普通群消息需显式运行 `npm run feishu -- permissions --group-messages` 申请 `im:message.group_msg`。这项权限覆盖机器人加入的所有群，程序只处理本人在已绑定群和私聊中的指令。
+
+驾驶舱显示结果状态、最多 160 字的脱敏摘要和独立群入口。私聊或在驾驶舱发送 `/sessions`，按异常优先、最近活动优先查看绑定。每页最多 8 个，发送 `/sessions 2` 查看第二页。卡片操作 5 分钟内有效。
+
+群解散或机器人被移出时，机器人会尝试私聊提醒本人。实时发现需要长连接订阅 `im.chat.disbanded_v1` 和 `im.chat.member.bot.deleted_v1` 及相应应用权限。缺少订阅时，部分异常需等到投递失败才能发现。可在 `/sessions` 或本机设置中处理。解散后确认「重建群」，移出或失去发言权限后加回机器人、恢复权限并点击「验证原群」。修复会发送群提示，中断期间的结果请回原会话查看。其他正常群继续接收通知。
+
+解绑后，独立群和驾驶舱对应话题都会收到解绑提示，并注明 7 天内重新绑定将复用原群；群聊会保留但停止续聊。解绑记录归档 7 天，期间重新绑定同一 session 会复用原独立群（驾驶舱话题同样复用），群已被删除时自动降级新建。也可以发送 `/unbind <platform>:<完整 session ID>`，但推荐使用 `/sessions` 卡片操作。在已绑定的 session 群内输入 `/adopt`、`/unbind`、`/sessions`、`/check` 等管理指令时，机器人会回复定向指引，提示改到私聊或驾驶舱发送，避免指令被误当作会话内容提交。
+
+Claude Code 续聊由 AgentXRay 自己维护 inbox hook 和本机 Unix socket 映射。正在运行且已登记 socket 的会话会直接收到消息，已退出会话回退到 `claude -p --resume`。旧版 Claude Code 或未重启过的进程可能没有 inbox socket，需要重启该 Claude Code 会话后才能使用实时续聊。
+
+只需群内 @机器人 时运行
+
+```bash
+npm run feishu -- permissions
+```
+
+该命令会先请求飞书网页登录二维码（与创建机器人的扫码不同，只用于开发者后台），确认登录身份后读取线上可见范围，补齐 AgentXRay 所需的租户权限、长连接事件和卡片回调，创建或复用未提交草稿，并在飞书审批流程明确为「自动通过」时提交版本；需要企业管理员审批时只显示状态，不绕过审批。命令不会读取或复用其他项目的浏览器会话，网页登录 Cookie 单独保存在 `~/.agentxray/feishu/web-session.json`。飞书后台接口可能改版，失败时请按输出到后台手动处理。
+
+默认目录列在各平台适配器中，通常无需配置。需要覆盖时，可通过页面设置或环境变量：
+
+```bash
+OPENCLAW_DIR=/custom/openclaw CODEX_DIR=/custom/codex CLAUDE_CODE_DIR=/custom/claude-code CLAUDE_DESKTOP_DIR=/custom/claude-desktop HERMES_DIR=/custom/hermes OMP_DIR=/custom/omp DSH_DIR=/custom/dsh/sessions GEMINI_DIR=/custom/gemini CURSOR_DIR=/custom/cursor DOUBAO_DIR=/custom/doubao/.sessions WORKBUDDY_DIR=/custom/workbuddy TRAE_DIR=/custom/trae/sessions COPILOT_DIR=/custom/copilot/session-state npm start
+```
+
+页面中的目录设置保存在浏览器 localStorage，无需重启。会话列表和详情接口也支持 `?dir=/absolute/path` 覆盖路径。
+
+## API 与集成
+
+AgentXRay 的 Web UI 建立在本地 HTTP API 上。常用入口：
+
+| 能力 | 入口 |
+|---|---|
+| 跨平台搜索 | `GET /api/search` |
+| 会话列表 / 详情 / 分页 | `GET /api/:platform/sessions`、`GET /api/:platform/sessions/:id` |
+| 实时跟随 | `GET /api/watch`（SSE） |
+| Spawn 关系 | `GET /api/spawn-map`、`GET /api/spawn-tree` |
+| 任务与待办 | `GET /api/:platform/sessions/:id/tasks`、`GET /api/tasks/index` |
+| 智能分析与问答 | `GET /api/:platform/sessions/:id/intelligence` 只读，`POST` 按需分析、提问或清除缓存 |
+| 上下文与继续会话 | `GET /api/:platform/sessions/:id/context`、`GET|POST /api/sessions/:sessionId/compose` |
+| 会话生命周期与记忆 | `POST /api/:platform/sessions/:id/archive`、`/restore`、`/memory-preview`、`/memory-archive`；`DELETE /api/:platform/sessions/:id` |
+| Attention 与介入 | `/api/attention`、`/api/attention/:id/handoff`、`/api/attention/:id/target`、`/api/attention/prompt/optimize`、`/api/attention/:id/interventions`、`/api/attention/interventions/:handoffId/send` |
+| Work Item | `/api/work-items`、`/api/work-items/events`、`/api/work-items/:id/history`、`/advance`、`/api/work-items/:id/approvals/:handoffId/approve`、`/merge`、`/split` |
+| 聚合分析与工具审计 | `GET /api/insights`、`GET /api/tools/audit` |
+| Token 用量 | `GET /api/usage/daily` |
+| Prompt 与资产库 | `/api/prompts`、`/api/library` |
+| LLM 设置与评估 | `GET|PUT /api/settings/llm`、`/api/evals` |
+| 语音 | `/api/settings/voice`、`/api/voice/voices`、`/api/voice/speak` |
+| 备份 | `POST /api/backup`、`GET /api/backup/status` |
+| 导出 | `GET /api/:platform/sessions/:id/export?format=md\|html`、`GET /api/otlp/:platform/:sessionId` |
+| 健康检查 | `GET /health` |
+
+**手动介入**以用户请求为准，会话状态仅供参考。选定目标后，先补充必要信息并确认最终文本。AgentXRay 在本机创建交接记录，通过 Codex 或 Claude Code 的原生会话通道发送。
+
+**工作项推进**使用 `sessionTasks` 指定的 OpenAI 兼容模型，未指定时使用当前配置。主动推进和后续监听到的回合会将经过筛选、限长和脱敏的工作项摘要及目标会话片段发送给该模型。没有可用模型时停止推进，决策过程不会自动启动命令行代理。设置 `AXR_TURN_WATCH=0` 可关闭后续自动推进。
+
+**审批**由 AgentXRay 在本机执行。只有证据可核对、风险低的常规实现步骤可以自动发送。证据不足、结果格式错误、目标冲突和高风险操作都需要人工复核。审批时按返回的 `approval_url` 和 `required_fields` 提交确认文本、目标、工作项与会话快照版本以及防重复发送的幂等键。目标或快照变化时拒绝发送，投递结果不明时先检查目标会话。
+
+## 技术架构
+
+- **数据层**：Express 服务 + 平台适配器注册表；SQLite FTS5 搜索索引、日粒度用量索引、生命周期元数据、Work Item、介入记录和只读任务缓存。
+- **前端**：React + Vite；SSE 跟随写入，列表与详情定期对账。
+- **分析层**：纯函数生成 Trace、上下文、任务和统计；可选 LLM 后端只用于需要语义判断的功能。
+- **测试**：Node 内置测试运行器；测试使用临时 `HOME` 和合成 fixture，不读取真实会话。
 
 ## 开发
 
-测试代码位于 `test/`，使用 Node 内置的测试运行器，无需额外依赖。先执行一次 `npm ci`，然后运行 `npm test`（即 `node --test test/*.test.js`）。测试会在随机端口上启动自己的服务实例，并把 `HOME` 及各平台目录都指向 `test/fixtures/home` 的临时副本，因此不会读取或修改你的真实会话日志。CI 在每次向 `master` 的 push 和 pull request 上以 Node 22 执行同样的两条命令（见 `.github/workflows/test.yml`）。
+```bash
+npm ci
+npm test
+npm run build:ui
+```
 
-**新增平台只需两个文件**：在 `lib/platforms/<name>.js` 写一个适配器（针对该日志格式的 list / find / parse / normalize，`lib/platforms/shared.js` 提供元数据缓存、归一化消息工厂和会话排序），再到 `lib/platforms/index.js` 的 `PLATFORMS` 注册表登记一条。通用会话路由、搜索、watch（SSE 实时跟踪）、洞察、Prompt 提取、工具体检、OTLP 与 Markdown/HTML 导出全部通过该注册表解析平台，无需改动其他文件。
+新增平台通常包含两部分：
 
-## 开源协议
+1. 在 `lib/platforms/<name>.js` 实现 list / find / parse / normalize。
+2. 在 `lib/platforms/index.js` 注册适配器与 capabilities。
 
-MIT
+搜索、watch、导出、任务和统计会通过统一注册表解析平台，避免为每个功能重复接入。
+
+## 文档
+
+- [项目指令](AGENTS.md)
+- [Roadmap](docs/ROADMAP.md)
+- [桌面宠物壳](desktop/README.md)
+- [宠物状态设计](docs/pet-state-prd.md)
+- [宠物壳设计](docs/pet-shell-design.md)
+
+## License
+
+[MIT](LICENSE)
