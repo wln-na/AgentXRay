@@ -11,7 +11,7 @@ export function escapeHtml(value: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
-const markdown = new MarkdownIt({ html: false, linkify: true });
+const markdown = new MarkdownIt({ html: false, linkify: true }).disable(['html_block', 'html_inline']);
 const normalize = markdown.normalizeLink.bind(markdown);
 markdown.normalizeLink = (url: string): string => {
   const link = normalize(url);
