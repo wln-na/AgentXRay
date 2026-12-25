@@ -296,6 +296,8 @@ AgentXRay 的 Web UI 建立在本地 HTTP API 上。常用入口：
 | 导出 | `GET /api/:platform/sessions/:id/export?format=md\|html`、`GET /api/otlp/:platform/:sessionId` |
 | 健康检查 | `GET /health` |
 
+服务按来源 IP 分别计算每分钟的请求次数。提示词库允许读取 120 次、Fabric 导入 6 次、其他写入和操作共 60 次。备份状态允许查询 120 次，手动备份允许执行 6 次。收到 HTTP 429 时，请按 `Retry-After` 指定的秒数等待后重试。
+
 **手动介入**以用户请求为准，会话状态仅供参考。选定目标后，先补充必要信息并确认最终文本。AgentXRay 在本机创建交接记录，通过 Codex 或 Claude Code 的原生会话通道发送。
 
 **工作项推进**使用 `sessionTasks` 指定的 OpenAI 兼容模型，未指定时使用当前配置。主动推进和后续监听到的回合会将经过筛选、限长和脱敏的工作项摘要及目标会话片段发送给该模型。没有可用模型时停止推进，决策过程不会自动启动命令行代理。设置 `AXR_TURN_WATCH=0` 可关闭后续自动推进。

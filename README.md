@@ -281,6 +281,8 @@ The web UI is built on a local HTTP API. Common entry points:
 | Export | `GET /api/:platform/sessions/:id/export?format=md\|html`, `GET /api/otlp/:platform/:sessionId` |
 | Health check | `GET /health` |
 
+The server limits requests per IP address per minute. The prompt library allows 120 reads, 60 other writes or actions, and 6 Fabric imports in separate pools. Backup status allows 120 checks and manual backup allows 6 runs. On HTTP 429, wait for the number of seconds in `Retry-After` before retrying.
+
 ## Architecture
 
 - **Data layer**: Express server + platform adapter registry; SQLite FTS5 search indexes, daily usage rollups, lifecycle metadata, Work Items, interventions, and a read-only task cache.
