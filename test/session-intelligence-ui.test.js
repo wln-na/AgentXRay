@@ -152,7 +152,7 @@ test('cached results show coverage, stale update, manual refresh, fallback state
   ]) {
     assert.ok(html.includes(term), term);
   }
-  assert.doesNotMatch(html, /<script>/);
+  assert.doesNotMatch(html, /<script\b/i);
   const disabled = render({ ...data, analysis: report, configured: false, error: '上次分析失败' });
   assert.match(disabled, /上次分析失败/);
   assert.match(disabled, /配置模型/);

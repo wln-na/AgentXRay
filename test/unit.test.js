@@ -625,7 +625,7 @@ test('escapeHtml neutralizes all five HTML metacharacters', () => {
 test('renderMarkdown escapes first, then transforms (XSS-safe)', () => {
   // Raw HTML in the input must never survive as markup
   const html = pure.renderMarkdown('<script>alert(1)</script> **bold**');
-  assert.ok(!html.includes('<script>'));
+  assert.ok(!/<script\b/i.test(html));
   assert.ok(html.includes('&lt;script&gt;'));
   assert.ok(html.includes('<strong>bold</strong>'));
   assert.ok(html.startsWith('<div class="markdown">'));
@@ -634,9 +634,18 @@ test('renderMarkdown escapes first, then transforms (XSS-safe)', () => {
 test('renderMarkdownHtml neutralizes dangerous link schemes', () => {
   for (const url of ['javascript:alert(1)', 'data:text/html,evil', 'vbscript:x']) {
     const html = pure.renderMarkdownHtml(`[x](${url})`);
-    assert.ok(!html.includes(url.replace('alert(1)', 'alert(1)'), html), `${url} survived: ${html}`);
+    assert.ok(!html.includes(url), `${url} survived: ${html}`);
     assert.ok(html.includes('href="#"'), `${url} not neutralized: ${html}`);
   }
+});
+
+test('Markdown keeps raw tags inert and blocks encoded protocols and network-path links', () => {
+  const text = '<!-- --!><ScRiPt src=x>bad</ScRiPt>\n\n[x](jav&#x61;script:alert(1)) ![y](//example.test/tracker)';
+  const html = pure.renderMarkdownHtml(text);
+  assert.doesNotMatch(html, /<script\b|(?:src|href)="(?:javascript:|\/\/)/i);
+  assert.match(html, /&lt;ScRiPt/);
+  assert.match(html, /href="#"/);
+  assert.match(html, /src="#"/);
 });
 
 test('renderMarkdownHtml renders GFM tables, quotes, task lists and del', () => {

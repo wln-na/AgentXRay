@@ -369,7 +369,7 @@ test('remote reader uses the shared conversation, process, search and outline UI
   assert.match(html, /切换会话侧栏/);
   assert.match(html, /开发服务器/);
   assert.match(html, /暂不支持远程发送/);
-  assert.doesNotMatch(html, /<script>|发送到当前会话|完整上下文（重建）|更多操作/);
+  assert.doesNotMatch(html, /<script\b|发送到当前会话|完整上下文（重建）|更多操作/i);
 });
 
 test('aggregate sidebar preserves healthy results and source labels during partial errors', () => {

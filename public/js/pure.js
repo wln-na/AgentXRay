@@ -9,9 +9,6 @@ var __axrPure = (() => {
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
   var __getOwnPropNames = Object.getOwnPropertyNames;
   var __hasOwnProp = Object.prototype.hasOwnProperty;
-  var __typeError = (msg) => {
-    throw TypeError(msg);
-  };
   var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
   var __export = (target, all) => {
     for (var name in all)
@@ -27,19 +24,6 @@ var __axrPure = (() => {
   };
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
-  var __accessCheck = (obj, member, msg) => member.has(obj) || __typeError("Cannot " + msg);
-  var __privateGet = (obj, member, getter) => (__accessCheck(obj, member, "read from private field"), getter ? getter.call(obj) : member.get(obj));
-  var __privateAdd = (obj, member, value) => member.has(obj) ? __typeError("Cannot add the same private member more than once") : member instanceof WeakSet ? member.add(obj) : member.set(obj, value);
-  var __privateSet = (obj, member, value, setter) => (__accessCheck(obj, member, "write to private field"), setter ? setter.call(obj, value) : member.set(obj, value), value);
-  var __privateMethod = (obj, member, method) => (__accessCheck(obj, member, "access private method"), method);
-  var __privateWrapper = (obj, member, setter, getter) => ({
-    set _(value) {
-      __privateSet(obj, member, value, setter);
-    },
-    get _() {
-      return __privateGet(obj, member, getter);
-    }
-  });
 
   // frontend/src/lib/legacy-pure.ts
   var legacy_pure_exports = {};
@@ -55,7 +39,7 @@ var __axrPure = (() => {
     detectPatch: () => detectPatch,
     diffContextLines: () => diffContextLines,
     diffLineSegments: () => diffLineSegments,
-    escapeHtml: () => escapeHtml,
+    escapeHtml: () => escapeHtml2,
     extractEmbeddedPatch: () => extractEmbeddedPatch,
     firstInformativeLine: () => firstInformativeLine,
     flattenSpans: () => flattenSpans,
@@ -84,8 +68,8 @@ var __axrPure = (() => {
   var BLOCKED = ["tingting", "meijia"];
   var PREFERRED_EN = ["samantha", "ava", "allison", "karen", "daniel", "moira", "alex"];
   var CJK_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
-  function isChineseText(text) {
-    return CJK_RE.test(text);
+  function isChineseText(text2) {
+    return CJK_RE.test(text2);
   }
   function normalizeLang(lang) {
     return (lang || "").replace(/_/g, "-").toLowerCase();
@@ -97,9 +81,9 @@ var __axrPure = (() => {
     const key = nameKey(voice.name);
     return BLOCKED.some((blocked) => key === blocked || key.startsWith(`${blocked} `));
   }
-  function pickBrowserVoice(voices, text) {
+  function pickBrowserVoice(voices, text2) {
     if (!voices || voices.length === 0) return null;
-    const chinese = isChineseText(text);
+    const chinese = isChineseText(text2);
     const wanted = chinese ? "zh" : "en";
     const usable = voices.filter((voice) => !isBlocked(voice));
     const sameFamily = usable.filter((voice) => normalizeLang(voice.lang).startsWith(wanted));
@@ -132,28 +116,28 @@ var __axrPure = (() => {
   // frontend/src/lib/contextVersions.ts
   var MAX_DIFF_LINES = 400;
   var MAX_DIFF_CELLS = 25e4;
-  function normalizeContextText(text) {
-    return String(text ?? "").replace(/\r\n?/g, "\n").split("\n").map((line) => line.replace(/[ \t]+$/, "")).join("\n").trim();
+  function normalizeContextText(text2) {
+    return String(text2 ?? "").replace(/\r\n?/g, "\n").split("\n").map((line) => line.replace(/[ \t]+$/, "")).join("\n").trim();
   }
-  function splitLines(text) {
-    if (!text) return [];
-    return text.split("\n");
+  function splitLines(text2) {
+    if (!text2) return [];
+    return text2.split("\n");
   }
-  function hashText(text) {
+  function hashText(text2) {
     let hash = 2166136261;
-    for (let i = 0; i < text.length; i++) {
-      hash ^= text.charCodeAt(i);
+    for (let i = 0; i < text2.length; i++) {
+      hash ^= text2.charCodeAt(i);
       hash = Math.imul(hash, 16777619) >>> 0;
     }
     return hash.toString(16);
   }
-  function contextTextSignature(text) {
-    return `${text.length}:${hashText(text)}`;
+  function contextTextSignature(text2) {
+    return `${text2.length}:${hashText(text2)}`;
   }
   function coarseDiff(prevLines, nextLines) {
     const out = [];
-    for (const text of prevLines) out.push({ type: "del", text });
-    for (const text of nextLines) out.push({ type: "add", text });
+    for (const text2 of prevLines) out.push({ type: "del", text: text2 });
+    for (const text2 of nextLines) out.push({ type: "add", text: text2 });
     return out;
   }
   function diffContextLines(prevText, nextText) {
@@ -170,7 +154,7 @@ var __axrPure = (() => {
     }
     const midPrev = prev.slice(start, endPrev + 1);
     const midNext = next.slice(start, endNext + 1);
-    const out = prev.slice(0, start).map((text) => ({ type: "same", text }));
+    const out = prev.slice(0, start).map((text2) => ({ type: "same", text: text2 }));
     if (midPrev.length === 0 || midNext.length === 0 || midPrev.length * midNext.length > MAX_DIFF_CELLS) {
       out.push(...coarseDiff(midPrev, midNext));
     } else {
@@ -179,29 +163,29 @@ var __axrPure = (() => {
       const lcs = [];
       for (let i2 = 0; i2 < rows; i2++) lcs.push(new Uint16Array(cols));
       for (let i2 = midPrev.length - 1; i2 >= 0; i2--) {
-        for (let j3 = midNext.length - 1; j3 >= 0; j3--) {
-          lcs[i2][j3] = midPrev[i2] === midNext[j3] ? lcs[i2 + 1][j3 + 1] + 1 : Math.max(lcs[i2 + 1][j3], lcs[i2][j3 + 1]);
+        for (let j2 = midNext.length - 1; j2 >= 0; j2--) {
+          lcs[i2][j2] = midPrev[i2] === midNext[j2] ? lcs[i2 + 1][j2 + 1] + 1 : Math.max(lcs[i2 + 1][j2], lcs[i2][j2 + 1]);
         }
       }
       let i = 0;
-      let j2 = 0;
-      while (i < midPrev.length && j2 < midNext.length) {
-        if (midPrev[i] === midNext[j2]) {
+      let j = 0;
+      while (i < midPrev.length && j < midNext.length) {
+        if (midPrev[i] === midNext[j]) {
           out.push({ type: "same", text: midPrev[i] });
           i++;
-          j2++;
-        } else if (lcs[i + 1][j2] >= lcs[i][j2 + 1]) {
+          j++;
+        } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
           out.push({ type: "del", text: midPrev[i] });
           i++;
         } else {
-          out.push({ type: "add", text: midNext[j2] });
-          j2++;
+          out.push({ type: "add", text: midNext[j] });
+          j++;
         }
       }
       while (i < midPrev.length) out.push({ type: "del", text: midPrev[i++] });
-      while (j2 < midNext.length) out.push({ type: "add", text: midNext[j2++] });
+      while (j < midNext.length) out.push({ type: "add", text: midNext[j++] });
     }
-    out.push(...prev.slice(endPrev + 1).map((text) => ({ type: "same", text })));
+    out.push(...prev.slice(endPrev + 1).map((text2) => ({ type: "same", text: text2 })));
     return out;
   }
   function condenseContextDiff(diff, context = 2) {
@@ -221,18 +205,18 @@ var __axrPure = (() => {
         i++;
         continue;
       }
-      let j2 = i;
-      while (j2 < diff.length && !keep.has(j2)) j2++;
-      rows.push({ type: "gap", text: "", skipped: j2 - i });
-      i = j2;
+      let j = i;
+      while (j < diff.length && !keep.has(j)) j++;
+      rows.push({ type: "gap", text: "", skipped: j - i });
+      i = j;
     }
     return rows;
   }
   function commonVersionLines(texts) {
     if (texts.length === 0) return [];
-    const perText = texts.map((text) => {
+    const perText = texts.map((text2) => {
       const counts = /* @__PURE__ */ new Map();
-      for (const line of splitLines(text)) counts.set(line, (counts.get(line) ?? 0) + 1);
+      for (const line of splitLines(text2)) counts.set(line, (counts.get(line) ?? 0) + 1);
       return counts;
     });
     const out = [];
@@ -256,36 +240,36 @@ var __axrPure = (() => {
     const byKind = /* @__PURE__ */ new Map();
     for (const record of records) {
       const kind = record.kind || "unknown";
-      const list = byKind.get(kind);
-      if (list) {
-        list.push(record);
+      const list2 = byKind.get(kind);
+      if (list2) {
+        list2.push(record);
       } else {
         byKind.set(kind, [record]);
         order.push(kind);
       }
     }
     const groups = order.map((kind) => {
-      const list = byKind.get(kind) ?? [];
+      const list2 = byKind.get(kind) ?? [];
       const versions = [];
-      for (const record of list) {
-        const text = normalizeContextText(record.text);
+      for (const record of list2) {
+        const text2 = normalizeContextText(record.text);
         const last = versions[versions.length - 1];
-        if (last && last.text === text) {
+        if (last && last.text === text2) {
           last.occurrences += 1;
           if (record.timestampMs !== null) last.lastTs = record.timestampMs;
           continue;
         }
-        const earlier = versions.find((candidate) => candidate.text === text);
+        const earlier = versions.find((candidate) => candidate.text === text2);
         versions.push(
           finalizeVersion({
             index: versions.length + 1,
-            text,
+            text: text2,
             occurrences: 1,
             firstTs: record.timestampMs,
             lastTs: record.timestampMs,
             addedLines: 0,
             removedLines: 0,
-            diff: last ? diffContextLines(last.text, text) : null,
+            diff: last ? diffContextLines(last.text, text2) : null,
             repeatOf: earlier ? earlier.index : null
           })
         );
@@ -293,7 +277,7 @@ var __axrPure = (() => {
       const commonLines = versions.length > 1 ? commonVersionLines(versions.map((v) => v.text)) : [];
       return {
         kind,
-        records: list.length,
+        records: list2.length,
         versions,
         commonLines,
         changedVersions: versions.filter((v) => v.addedLines + v.removedLines > 0).length
@@ -334,1767 +318,5440 @@ var __axrPure = (() => {
     return hasAnchor() ? "anchored" : "exhausted";
   }
 
-  // frontend/node_modules/marked/lib/marked.esm.js
-  function ne() {
-    return { async: false, breaks: false, extensions: null, gfm: true, hooks: null, pedantic: false, renderer: null, silent: false, tokenizer: null, walkTokens: null };
-  }
-  var E = ne();
-  function Se(a2) {
-    E = a2;
-  }
-  var J = { exec: () => null };
-  function V(a2) {
-    let e = [];
-    return (t) => {
-      let n = Math.max(0, Math.min(3, t - 1)), r = e[n];
-      return r || (r = a2(n), e[n] = r), r;
-    };
-  }
-  function g(a2, e = "") {
-    let t = typeof a2 == "string" ? a2 : a2.source, n = { replace: (r, s) => {
-      let i = typeof s == "string" ? s : s.source;
-      return i = i.replace(O.caret, "$1"), t = t.replace(r, i), n;
-    }, getRegex: () => new RegExp(t, e) };
-    return n;
-  }
-  var _e = ((a2 = "") => {
-    try {
-      return !!new RegExp("(?<=1)(?<!1)" + a2);
-    } catch {
-      return false;
-    }
-  })();
-  var Ve = "^ *([^\\n ].*)\\n {0,3}((?:\\| *)?:?-+:? *(?:\\| *:?-+:? *)*(?:\\| *)?)";
-  var O = { codeRemoveIndent: /^(?: {0,3}\t| {1,4})/gm, listInterruptsParagraph: /^ {0,3}(?:[*+-]|0{0,8}1[.)])[ \t]+[^ \t\n]/, indentCodeCompensation: /^( {1,3})(?:`{3}|~{3})/, beginningSpace: /^[ \t]{1,3}/, endingHash: /#$/, startingSpaceChar: /^ /, endingSpaceChar: / $/, endingSpaceTabChar: /[ \t]$/, nonSpaceChar: /[^ ]/, newLineCharGlobal: /\n/g, tabCharGlobal: /\t/g, leadingSpaceTab: /^[ \t]+/, leadingSpaceTabGlobal: /^[ \t]+/gm, multipleSpaceGlobal: /\s+/g, multipleSpaceTabGlobal: /[ \t\r\n]+/g, blankLine: /^[ \t]*$/, doubleBlankLine: /\n[ \t]*\n[ \t]*$/, textIndentedContinuation: /^(?:\n(?: {4}| {0,3}\t)[ \t]*[^ \t\n][^\n]*)+/, blockquoteStart: /^ {0,3}>/, blockquoteSetextReplace: /\n {0,3}((?:=+|-+)[ \t]*)(?=\n|$)/g, blockquoteSetextReplace2: /^ {0,3}>[ \t]?/gm, blockquoteMarkerWhitespace: /^( {0,3}>)(\t[ \t]*)/gm, blockquoteFenceOpen: /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/, blockquoteFenceClose: /^ {0,3}(`{3,}|~{3,})[ \t]*$/, blockquoteListItemStart: /^ {0,3}(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)/, nestedBlockMarker: /^ {0,3}(?:(?:[*+-]|\d{1,9}[.)])(?: |$)|> ?)/, listSetextUnderline: /^ {0,3}(?:=+|-+)[ \t]*$/, setextContinuationIndent: /\n[ \t]+/g, listReplaceNesting: /^ {1,4}(?=( {4})*[^ ])/g, listIsTask: /^\[[ xX]\][ \t]+\S/, listReplaceTask: /^\[[ xX]\][ \t]+/, listTaskCheckbox: /\[[ xX]\]/, anyLine: /\n.*\n/, hrefBrackets: /^<(.*)>$/, tableHeader: new RegExp(Ve + "(?:\\n|$)"), tableDelimiter: /[:|]/, tableContent: /[^ \t\r\n]/, tableAlignChars: /^\||\| *$/g, tableRowBlankLine: /\n[ \t]*$/, tableAlignRight: /^ *-+: *$/, tableAlignCenter: /^ *:-+: *$/, tableAlignLeft: /^ *:-+ *$/, startATag: /^<a /i, endATag: /^<\/a>/i, startPreScriptTag: /^<(pre|code|kbd|script)(\s|>)/i, endPreScriptTag: /^<\/(pre|code|kbd|script)(\s|>)/i, startAngleBracket: /^</, endAngleBracket: />$/, pedanticHrefTitle: /^([^'"]*[^\s])\s+(['"])(.*)\2/, unicodeAlphaNumeric: /[\p{L}\p{N}]/u, numericCharacterReference: /&#(?:(\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));/, numericCharacterReferenceOrAmpersand: /&#(?:(\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&(?!(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/g, escapeTest: /[&<>"']/, escapeReplace: /[&<>"']/g, escapeTestNoEncode: /[<>"']|&(?!(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/, escapeReplaceNoEncode: /[<>"']|&(?!(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/g, caret: /(^|[^\[])\^/g, percentDecode: /%25/g, findPipe: /\|/g, splitPipe: / \|/, slashPipe: /\\\|/g, carriageReturn: /\r\n|\r/g, spaceLine: /^ +$/gm, notSpaceStart: /^\S*/, endingNewline: /\n$/, listItemRegex: (a2) => new RegExp(`^( {0,3}${a2})((?:[	 ][^\\n]*)?(?:\\n|$))`), nextBulletRegex: V((a2) => new RegExp(`^ {0,${a2}}(?:[*+-]|\\d{1,9}[.)])((?:[ 	][^\\n]*)?(?:\\n|$))`)), hrRegex: V((a2) => new RegExp(`^ {0,${a2}}((?:-[ 	]*){3,}|(?:_[ 	]*){3,}|(?:\\*[ 	]*){3,})(?:\\n+|$)`)), fencesBeginRegex: V((a2) => new RegExp(`^ {0,${a2}}(?:\`{3,}(?=[^\`\\n]*(?:\\n|$))|~~~)`)), headingBeginRegex: V((a2) => new RegExp(`^ {0,${a2}}#{1,6}(?:[ \\t\\n]|$)`)), pedanticHeadingBeginRegex: V((a2) => new RegExp(`^ {0,${a2}}#`)), htmlBeginRegex: V((a2) => new RegExp(`^ {0,${a2}}(?:</?(?:${$e})(?:[ \\t]+|\\n|$|/?>)|<(?:(?:script|pre|style|textarea)(?:[\\s>]|$)|!--)|<\\?|<![A-Za-z]|<!\\[CDATA\\[)`, "i")), blockquoteBeginRegex: V((a2) => new RegExp(`^ {0,${a2}}>`)), nestedContainerMarkers: /^(?: {0,3}(?:(?:[*+-]|\d{1,9}[.)])[ \t]+|>[ \t]?))+/, listTextInterrupt: /^(?:[><]|#{1,6}(?:[ \t]|$)|```|~~~|(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)|(?:=+|-+)[ \t]*$|(?:[-*_][ \t]*){3,}$)|\|/ };
-  var Tt = /^(?:[ \t]*(?:\n|$))+/;
-  var wt = /^((?: {4}| {0,3}\t)[^\n]+(?:\n(?:[ \t]*(?:\n|$))*)?)+/;
-  var Pt = /^ {0,3}(`{3,}(?=[^`\n]*(?:\n|$))|~{3,})([^\n]*)(?:\n|$)(?:|([\s\S]*?)(?:\n|$))(?: {0,3}(?:(?=`)\1`*|(?=~)\1~*)[ \t]*(?=\n|$)|$)/;
-  var ce = /^ {0,3}((?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/;
-  var yt = /^ {0,3}(#{1,6})(?=[ \t\n]|$)(.*)(?:\n+|$)/;
-  var he = / {0,3}#{1,6}(?:[ \t\n]|$)/;
-  var Ce = / {0,3}(?:[*+-]|\d{1,9}[.)])/;
-  var $e = "address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|meta|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul";
-  var de = g(" {0,3}(?:</?(?:tag)(?:[ \\t]+|\\n|/?>)|<(?:(?:script|pre|style|textarea)(?:[\\s>]|$)|!--)|<\\?|<![A-Za-z]|<!\\[CDATA\\[)").replace("tag", $e).getRegex();
-  var Je = /^(?!bull |blockCode|fences|blockquote|heading|html|table)((?:.|\n(?![ \t]*\n|listInterrupt|fences|blockquote|heading|hr|html|table))+?)\n {0,3}(=+|-+)[ \t]*(?:\n+|$)/;
-  var Ye = (a2, e = O.listInterruptsParagraph) => g(Je).replace("listInterrupt", e).replace(/bull/g, Ce).replace(/blockCode/g, /(?: {4}| {0,3}\t)/).replace(/fences/g, / {0,3}(?:`{3,}(?=[^`\n]*(?:\n|$))|~{3,})/).replace(/blockquote/g, / {0,3}>/).replace(/heading/g, a2).replace(/hr/g, / {0,3}(?:(?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/).replace(/\|table/g, "").replace(/html/g, de).getRegex();
-  var Qe = Ye(he);
-  var Ue = g(Je).replace("listInterrupt", O.listInterruptsParagraph).replace(/bull/g, Ce).replace(/blockCode/g, /(?: {4}| {0,3}\t)/).replace(/fences/g, / {0,3}(?:`{3,}(?=[^`\n]*(?:\n|$))|~{3,})/).replace(/blockquote/g, / {0,3}>/).replace(/heading/g, he).replace(/hr/g, / {0,3}(?:(?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/).replace(/table/g, / {0,3}\|?(?:[:\- ]*\|)+[\:\- ]*\n/).replace(/html/g, de).getRegex();
-  var Le = /^([^\n]+(?:\n(?!hr|heading|lheading|blockquote|fences|list|html|table|[ \t]+\n)[^\n]+)*)/;
-  var St = /^[^\n]+/;
-  var Ae = /(?!\s*\])(?:\\[\s\S]|[^\[\]\\\n]|\n(?![ \t]*\n))+/;
-  var _t = g(/^ {0,3}\[(label)\]: *(?:\n[ \t]*)?([^<\s][^\s]*|<(?:\\.|[^\n<>\\])*>)(?:(?: +(?:\n[ \t]*)?| *\n[ \t]*)(title))? *(?:\n+|$)/).replace("label", Ae).replace("title", /(?:"(?:\\[^\n]|\\(?=\n)|[^"\\\n]|\n(?![ \t]*\n))*"|'(?:\\[^\n]|\\(?=\n)|[^'\\\n]|\n(?![ \t]*\n))*'|\((?:\\[^\n]|\\(?=\n)|[^()\\\n]|\n(?![ \t]*\n))*\))/).getRegex();
-  var It = g(/^(bull)([ \t][^\n]*?)?(?:\n|$)/).replace(/bull/g, Ce).getRegex();
-  var Ee = /<!--(?:-?>|[\s\S]*?(?:-->|$))/;
-  var Ct = g("^ {0,3}(?:<(script|pre|style|textarea)(?:[\\s>]|$)[\\s\\S]*?(?:</(?:script|pre|style|textarea)>[^\\n]*\\n*|$)|comment[^\\n]*(\\n+|$)|<(?=\\?)[\\s\\S]*?(?:\\?>[^\\n]*\\n*|$)|<![A-Z][\\s\\S]*?(?:>[^\\n]*\\n*|$)|<!\\[CDATA\\[[\\s\\S]*?(?:\\]\\]>[^\\n]*\\n*|$)|</?(tag)(?:[ \\t]+|\\n|/?>|$)[\\s\\S]*?(?:(?:\\n[ 	]*)+\\n|$)|<(?!(?:script|pre|style|textarea)(?![a-z0-9-]))([a-z][a-z0-9-]*)(?:attribute)*?[ \\t]*/?>(?=[ \\t]*(?:\\n|$))[\\s\\S]*?(?:(?:\\n[ 	]*)+\\n|$)|</[a-z][a-z0-9-]*[ \\t]*>(?=[ \\t]*(?:\\n|$))[\\s\\S]*?(?:(?:\\n[ 	]*)+\\n|$))", "i").replace("comment", Ee).replace("tag", $e).replace("attribute", /[ \t]+[a-zA-Z:_][\w.:-]*(?:[ \t]*=[ \t]*"[^"\n]*"|[ \t]*=[ \t]*'[^'\n]*'|[ \t]*=[ \t]*[^\s"'=<>`]+)?/).getRegex();
-  var ze = (a2, e = he) => g(Le).replace("hr", ce).replace("heading", e).replace("|lheading", "").replace("|table", "").replace("blockquote", " {0,3}>").replace("fences", " {0,3}(?:`{3,}(?=[^`\\n]*(?:\\n|$))|~~~)[^\\n]*(?:\\n|$)").replace("list", a2).replace("html", de).getRegex();
-  var $t = ze(O.listInterruptsParagraph);
-  var Me = / {0,3}(?:[*+-]|\d{1,9}[.)])(?:[ \t]|\n|$)/;
-  var Lt = ze(Me);
-  var Ke = / {0,3}> ?(?:(?!blank)(paragraph)|[^\n]*)(?:\n|$)/;
-  var et = (a2) => g(/^(first)(?:next)*/).replace("first", g(Ke).replace("blank", /[ \t]*(?:\n|$)| {4}/).getRegex()).replace("next", g(Ke).replace("blank", /[ \t]*(?:\n|$)/).getRegex()).replace(/paragraph/g, a2).getRegex();
-  var At = et(Lt);
-  var Be = { blockquote: At, code: wt, def: _t, fences: Pt, heading: yt, hr: ce, html: Ct, lheading: Qe, lheadingAfterDef: g(Qe).replace("(?: {4}| {0,3}\\t)|", "").getRegex(), list: It, newline: Tt, paragraph: $t, table: J, text: St };
-  var Et = g(Ve + "(?:\\n((?:(?! *\\n|hr|heading|blockquote|code|fences|list|html).*(?:\\n|$))*)\\n*|$)").replace("hr", ce).replace("heading", he).replace("blockquote", " {0,3}>").replace("code", "(?: {4}| {0,3}	)[^\\n]").replace("fences", " {0,3}(?:`{3,}(?=[^`\\n]*(?:\\n|$))|~~~)[^\\n]*(?:\\n|$)").replace("list", Me).replace("html", de).getRegex();
-  var zt = { ...Be, lheading: Ue, lheadingAfterDef: g(Ue).replace("(?: {4}| {0,3}\\t)|", "").getRegex(), table: Et, paragraph: g(Le).replace("hr", ce).replace("heading", he).replace("|lheading", "").replace("table", O.tableHeader).replace("blockquote", " {0,3}>").replace("fences", " {0,3}(?:`{3,}(?=[^`\\n]*(?:\\n|$))|~~~)[^\\n]*(?:\\n|$)").replace("list", O.listInterruptsParagraph).replace("html", de).getRegex() };
-  var tt = / {0,3}#{1,6}(?:\s|$)/;
-  var Mt = Ye(tt, /bull /);
-  var Bt = { ...Be, blockquote: et(ze(Me, tt)), html: g(`^ *(?:comment(?: *\\n|\\s*$)|<(tag)[\\s\\S]+?</\\1>(?: *\\n{2,}|\\s*$)|<tag(?:"[^"]*"|'[^']*'|\\s[^'"/>\\s]*)*?/?>(?: *\\n{2,}|\\s*$))`).replace("comment", Ee).replace(/tag/g, "(?!(?:a|em|strong|small|s|cite|q|dfn|abbr|data|time|code|var|samp|kbd|sub|sup|i|b|u|mark|ruby|rt|rp|bdi|bdo|span|br|wbr|ins|del|img)\\b)\\w+(?!:|[^\\w\\s@]*@)\\b").getRegex(), def: /^ *\[([^\]]+)\]: *<?([^\s>]+)>?(?: +(["(][^\n]+[")]))? *(?:\n+|$)/, heading: /^(#{1,6})(.*)(?:\n+|$)/, fences: J, lheading: /^(.+?)\n {0,3}(=+|-+) *(?:\n+|$)/, paragraph: g(Le).replace("hr", ce).replace("heading", ` *#{1,6} *[^
-]`).replace("|table", "").replace("blockquote", " {0,3}>").replace("|fences", "").replace("|list", "").replace("|html", "").replace("lheading", Mt).getRegex() };
-  var Dt = /^\\([!"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~])/;
-  var qt = /^(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/;
-  var nt = /^( {2,}|\\)\n(?!\s*$)[ \t]*/;
-  var Ht = /^(`+|[^`])(?:(?= {2,}\n)|[\s\S]*?(?:(?=[\\<!\[`*_]|\b_|$)|[^ ](?= {2,}\n)))/;
-  var W = /[\p{P}\p{S}]/u;
-  var re = /[\s\p{P}\p{S}]/u;
-  var se = /[^\s\p{P}\p{S}]/u;
-  var jt = g(/^((?![*_])punctSpace)/, "u").replace(/punctSpace/g, re).getRegex();
-  var Nt = /[\p{Pi}\p{Ps}"']/u;
-  var rt = /(?!~)[\p{P}\p{S}]/u;
-  var Zt = /(?!~)[\s\p{P}\p{S}]/u;
-  var vt = /(?:[^\s\p{P}\p{S}]|~)/u;
-  var Wt = g(/link|precode-code|html/, "g").replace("link", /\[(?:[^\[\]`]|(?<a>`+)[^`]+\k<a>(?!`))*?\]\((?:\\[\s\S]|[^\\\(\)]|\((?:\\[\s\S]|[^\\\(\)])*\))*\)/).replace("precode-", _e ? "(?<!`)()" : "(^^|[^`])").replace("code", /(?<b>`+)[^`]+\k<b>(?!`)/).replace("html", /<(?! )(?:[^<>]*?>|(?=[^<>]*<))/).getRegex();
-  var st = /^(?:\*+(?:((?!\*)punct)|([^\s*]))?)|^_+(?:((?!_)punct)|([^\s_]))?/;
-  var Ft = g(st, "u").replace(/punct/g, W).getRegex();
-  var Gt = g(st, "u").replace(/punct/g, rt).getRegex();
-  var Qt = /^(?:\*+(?:((?!\*)(?!openQuote)punct)|([^\s*]))?)|^_+(?:((?!_)(?!openQuote)punct)|([^\s_]))?/;
-  var Ut = g(Qt, "u").replace(/openQuote/g, Nt).replace(/punct/g, W).getRegex();
-  var it = "^[^_*]*?__[^_*]*?\\*[^_*]*?(?=__)|[^*]+(?=[^*])|(?!\\*)punct(\\*+)(?=[\\s]|$)|notPunctSpace(\\*+)(?!\\*)(?=punctSpace|$)|(?!\\*)punctSpace(\\*+)(?=notPunctSpace)|[\\s](\\*+)(?!\\*)(?=punct)|(?!\\*)punct(\\*+)(?!\\*)(?=punct)|notPunctSpace(\\*+)(?=notPunctSpace)";
-  var Kt = g(it, "gu").replace(/notPunctSpace/g, se).replace(/punctSpace/g, re).replace(/punct/g, W).getRegex();
-  var Xt = g(it, "gu").replace(/\(\?=\[\\s\]\|\$\)/g, "(?=~*(?:[\\s]|$))").replace(/\(\?=punctSpace\|\$\)/g, "(?=~*(?:punctSpace|$))").replace(/\(\?=notPunctSpace\)/g, `(?=~*${se.source})`).replace(/\(\?=punct\)/g, "(?=~*punct)").replace(/notPunctSpace/g, vt).replace(/punctSpace/g, Zt).replace(/punct/g, rt).getRegex();
-  var Vt = "^[^_*]*?__[^_*]*?\\*[^_*]*?(?=__)|[^*]+(?=[^*])|(?!\\*)punct(\\*+)(?=[\\s]|$)|notPunctSpace(\\*+)(?!\\*)(?=punctSpace|$)|(?!\\*)[\\s](\\*+)(?=notPunctSpace)|[\\s](\\*+)(?!\\*)(?=punct)|(?!\\*)punct(\\*+)(?!\\*)(?=punct)|(?:(?!\\*)punct|notPunctSpace)(\\*+)(?!\\*)(?=notPunctSpace)";
-  var Jt = g(Vt, "gu").replace(/notPunctSpace/g, se).replace(/punctSpace/g, re).replace(/punct/g, W).getRegex();
-  var Yt = g("^[^_*]*?\\*\\*[^_*]*?_[^_*]*?(?=\\*\\*)|[^_]+(?=[^_])|(?!_)punct(_+)(?=[\\s]|$)|notPunctSpace(_+)(?!_)(?=punctSpace|$)|(?!_)punctSpace(_+)(?=notPunctSpace)|[\\s](_+)(?!_)(?=punct)|(?!_)punct(_+)(?!_)(?=punct)", "gu").replace(/notPunctSpace/g, se).replace(/punctSpace/g, re).replace(/punct/g, W).getRegex();
-  var en = "^[^_*]*?\\*\\*[^_*]*?_[^_*]*?(?=\\*\\*)|[^_]+(?=[^_])|(?!_)punct(_+)(?=[\\s]|$)|notPunctSpace(_+)(?!_)(?=punctSpace|$)|(?!_)[\\s](_+)(?=notPunctSpace)|[\\s](_+)(?!_)(?=punct)|(?!_)punct(_+)(?!_)(?=punct)|(?:(?!_)punct|notPunctSpace)(_+)(?!_)(?=notPunctSpace)";
-  var tn = g(en, "gu").replace(/notPunctSpace/g, se).replace(/punctSpace/g, re).replace(/punct/g, W).getRegex();
-  var nn = g(/^~~?(?:((?!~)punct)|[^\s~])/, "u").replace(/punct/g, W).getRegex();
-  var rn = "^[^~]+(?=[^~])|(?!~)punct(~~?)(?=[\\s]|$)|notPunctSpace(~~?)(?!~)(?=punctSpace|$)|(?!~)punctSpace(~~?)(?=notPunctSpace)|[\\s](~~?)(?!~)(?=punct)|(?!~)punct(~~?)(?!~)(?=punct)|notPunctSpace(~~?)(?=notPunctSpace)";
-  var sn = g(rn, "gu").replace(/notPunctSpace/g, se).replace(/punctSpace/g, re).replace(/punct/g, W).getRegex();
-  var on = /\\([!"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~])/g;
-  var an = g(/(`+)(?:[^`]|[^`][\s\S]*?[^`])\1(?!`)|`+|\\(punct)/, "gu").replace(/punct/g, W).getRegex();
-  var ln = g(/^<(scheme:[^ \x00-\x1f<>]*|email)>/).replace("scheme", /[a-zA-Z][a-zA-Z0-9+.-]{1,31}/).replace("email", /[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+(@)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+(?![-_])/).getRegex();
-  var un = g(Ee).replace("(?:-->|$)", "-->").getRegex();
-  var pn = g("^comment|^</[a-zA-Z][a-zA-Z0-9-]*\\s*>|^<[a-zA-Z][a-zA-Z0-9-]*(?:attribute)*?\\s*/?>|^<\\?[\\s\\S]*?\\?>|^<![a-zA-Z]+\\s[\\s\\S]*?>|^<!\\[CDATA\\[[\\s\\S]*?\\]\\]>").replace("comment", un).replace("attribute", /\s+[a-zA-Z:_][\w.:-]*(?:\s*=\s*"[^"]*"|\s*=\s*'[^']*'|\s*=\s*[^\s"'=<>`]+)?/).getRegex();
-  var ot = /\[(?:\\[\s\S]|[^\[\]\\])*\]/;
-  var ke = g(/(?:\[(?:brackets|\\[\s\S]|[^\[\]\\])*\]|\\[\s\S]|`+(?!`)[^`]*?`+(?!`)|``+(?=\])|[^\[\]\\`])*?/).replace("brackets", ot).getRegex();
-  var xe = /\\[^ \t\n\x00-\x1f]|\\(?=[ \t\n])|[^ \t\n\x00-\x1f\\()]/;
-  var cn = g(/\((?:char)*\)/).replace("char", xe).getRegex();
-  var hn = g(/\((?:char|p1)*\)/).replace("char", xe).replace("p1", cn).getRegex();
-  var dn = g(/\((?:char|p2)*\)/).replace("char", xe).replace("p2", hn).getRegex();
-  var gn = g(/(?!<)(?:char|p3)+/).replace("char", xe).replace("p3", dn).getRegex();
-  var fn = g(/^!?\[(label)\]\([ \t\n]*(href)(?:(?:[ \t]+(?:\n[ \t]*)?|\n[ \t]*)(title))?[ \t\n]*\)/).replace("label", ke).replace("href", g(/<(?:\\.|[^\n<>\\])*>|bareHref|(?=\))/).replace("bareHref", gn).getRegex()).replace("title", /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\)/).getRegex();
-  var kn = g(/^!?\[(label)\]\[(ref)\]/).replace("label", ke).replace("ref", Ae).getRegex();
-  var xn = g(/^!?\[(ref)\](?:\[\])?/).replace("ref", Ae).getRegex();
-  var Xe = /(?!\s*\])(?:\\[\s\S]|[^\[\]\\]){1,999}/;
-  var mn = g(/(?:[^\[\]\\`]*(?:\[(?:brackets|\\[\s\S]|[^\[\]\\])*\]|\\[\s\S]|`+(?!`)[^`]*?`+(?!`)|``+(?=\]))){0,999}?[^\[\]\\`]*?/).replace("brackets", ot).getRegex();
-  var bn = g("reflink|nolink(?!\\()", "g").replace("reflink", g(/^!?\[(label)\]\[(ref)\]/).replace("label", mn).replace("ref", Xe).getRegex()).replace("nolink", g(/^!?\[(ref)\](?:\[\])?/).replace("ref", Xe).getRegex()).getRegex();
-  var De = /[hH][tT][tT][pP][sS]?|[fF][tT][pP]/;
-  var at = /[a-zA-Z0-9-_]+(?:\.[a-zA-Z0-9-_]*[a-zA-Z0-9])+(?![\w-])/;
-  var lt = g(/[A-Za-z0-9._+-]+@domain/).replace("domain", at).getRegex();
-  var Rn = g(/(?:mailto:email|xmpp:email(?:\/[A-Za-z0-9@.]+)?)/).replace(/email/g, lt).getRegex();
-  var qe = { _backpedal: J, anyPunctuation: on, anyPunctuationOutsideCode: an, autolink: ln, blockSkip: Wt, br: nt, code: qt, del: J, delLDelim: J, delRDelim: J, emStrongLDelim: Ft, emStrongRDelimAst: Kt, emStrongRDelimUnd: Yt, escape: Dt, link: fn, nolink: xn, punctuation: jt, reflink: kn, reflinkSearch: bn, tag: pn, text: Ht, url: J };
-  var On = { ...qe, emStrongLDelim: Ut, emStrongRDelimAst: Jt, emStrongRDelimUnd: tn, link: g(/^!?\[(label)\]\((.*?)\)/).replace("label", ke).getRegex(), reflink: g(/^!?\[(label)\]\s*\[([^\]]*)\]/).replace("label", ke).getRegex() };
-  function ut(a2) {
-    return g(/^(?:emailHead[^a-zA-Z0-9](?=emailProtocol)|(`+|~+|[^`~])(?:(?=[`~])|(?= {2,}\n)|emailAhead[\s\S]*?(?:(?=[\\<!\[`*~_]|\b_|protocolStart(?:protocol):\/\/|wwwStart|$)|[^ ](?= {2,}\n)|[^a-zA-Z0-9](?=emailProtocol)emailTail)))/).replace("emailHead", a2 ? /[A-Za-z0-9.+-]+(?=@)|/ : "").replace("emailAhead", a2 ? /(?=[a-zA-Z0-9.!#$%&'*+\/=?_`{\|}~-]+@)|/ : "").replace("emailTail", a2 ? /|[^a-zA-Z0-9.!#$%&'*+\/=?_`{\|}~-](?=[a-zA-Z0-9.!#$%&'*+\/=?_`{\|}~-]+@)/ : "").replace("protocolStart", _e ? "(?<![a-zA-Z])" : "").replace("protocol", De).replace(/emailProtocol/g, /(?:mailto|xmpp):/).replace("wwwStart", _e ? "(?<![^\\s*_~(])www\\." : "www\\.").getRegex();
-  }
-  function pt(a2) {
-    return g(a2).replace("\\b_", "\\b_| {2,}\\n").replace(/\{2,\}/g, "*").getRegex();
-  }
-  var pe = { ...qe, emStrongRDelimAst: Xt, emStrongLDelim: Gt, delLDelim: nn, delRDelim: sn, url: g(/^emailProtocol|^((?:protocol):\/\/|www\.)(?:[a-zA-Z0-9\-]+\.?)+[^\s<]*|^email/).replace("emailProtocol", Rn).replace("protocol", De).replace("email", g(lt).replace("@", "(@)").getRegex()).getRegex(), _backpedal: /(?:[^?!.,:;*_'"~()&]+|\([^)]*\)|&(?![a-zA-Z0-9]+;$)|[?!.,:;*_'"~)]+(?!$))+/, del: /^(~~?)(?=[^\s~])((?:\\[\s\S]|[^\\])*?(?:\\[\s\S]|[^\s~\\]))\1(?=[^~]|$)/, text: ut(true) };
-  var ct = { ...pe, br: g(nt).replace("{2,}", "*").getRegex(), text: pt(pe.text) };
-  var Ie = { bare: g(/(^|[^A-Za-z0-9._+-])[A-Za-z0-9._+-]+(?=@domain)/, "g").replace("domain", at).getRegex(), urlStart: g(/^(?:(?:protocol):\/\/|www\.[a-zA-Z0-9-]|(?:mailto|xmpp):)/).replace("protocol", De).getRegex(), text: ut(false) };
-  var Tn = { ...Ie, text: pt(Ie.text) };
-  function ht(a2) {
-    if (a2.url === pe.url) {
-      if (a2.text === pe.text) return Ie;
-      if (a2.text === ct.text) return Tn;
-    }
-  }
-  var ge = { normal: Be, gfm: zt, pedantic: Bt };
-  var ie = { normal: qe, gfm: pe, breaks: ct, pedantic: On };
-  var wn = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-  var dt = (a2) => wn[a2];
-  function S(a2, e) {
-    if (e) {
-      if (O.escapeTest.test(a2)) return a2.replace(O.escapeReplace, dt);
-    } else if (O.escapeTestNoEncode.test(a2)) return a2.replace(O.escapeReplaceNoEncode, dt);
-    return a2;
-  }
-  function ft(a2) {
-    return O.numericCharacterReference.test(a2) ? a2.replace(O.numericCharacterReferenceOrAmpersand, (e, t, n) => {
-      if (t === void 0 && n === void 0) return "&amp;";
-      let r = t === void 0 ? Number.parseInt(n, 16) : Number.parseInt(t, 10);
-      return r === 0 || r > 1114111 || r >= 55296 && r <= 57343 ? "�" : r === 38 ? "&amp;" : String.fromCodePoint(r);
-    }) : a2;
-  }
-  function He(a2) {
-    try {
-      a2 = encodeURI(a2).replace(O.percentDecode, "%");
-    } catch {
-      return null;
-    }
-    return a2;
-  }
-  function me(a2, e) {
-    let n = a2.replace(O.findPipe, (r, s, i) => {
-      let o = false, l = s;
-      for (; --l >= 0 && i[l] === "\\"; ) o = !o;
-      return o ? "|" : " |";
-    }).split(O.splitPipe);
-    if (O.tableContent.test(n[0]) || n.shift(), n.length > 0 && !O.tableContent.test(n[n.length - 1]) && n.pop(), e) if (n.length > e) n.splice(e);
-    else for (; n.length < e; ) n.push("");
-    for (let r = 0; r < n.length; r++) {
-      let s = n[r], i = s.search(O.tableContent);
-      if (i === -1) {
-        n[r] = "";
-        continue;
-      }
-      let o = s.length;
-      for (; !O.tableContent.test(s[o - 1]); ) o--;
-      n[r] = s.slice(i, o).replace(O.slashPipe, "|");
-    }
-    return n;
-  }
-  function H(a2, e, t) {
-    let n = a2.length;
-    if (n === 0) return "";
-    let r = 0;
-    for (; r < n; ) {
-      let s = a2.charAt(n - r - 1);
-      if (s === e && !t) r++;
-      else if (s !== e && t) r++;
-      else break;
-    }
-    return a2.slice(0, n - r);
-  }
-  function be(a2) {
-    let e = a2.length;
-    for (; e > 0; ) {
-      let t = a2.charCodeAt(e - 1);
-      if (t !== 32 && t !== 9 && t !== 10) break;
-      e--;
-    }
-    return a2.slice(0, e);
-  }
-  function je(a2) {
-    let e = a2.split(`
-`), t = e.length - 1;
-    for (; t >= 0 && O.blankLine.test(e[t]); ) t--;
-    return e.length - t <= 2 ? a2 : e.slice(0, t + 1).join(`
-`);
-  }
-  function ae(a2, e = false) {
-    let t = e ? O.multipleSpaceGlobal : O.multipleSpaceTabGlobal;
-    return a2.trim().replace(t, " ").toLowerCase().toUpperCase().toLowerCase();
-  }
-  function Ne(a2, e) {
-    if (a2.indexOf(e[0]) === -1 && a2.indexOf(e[1]) === -1) return -1;
-    let t = 0;
-    for (let n = 0; n < a2.length; n++) if (a2[n] === "\\") n++;
-    else if (a2[n] === e[0]) t++;
-    else if (a2[n] === e[1] && (t--, t < 0)) return n;
-    return t > 0 ? -2 : -1;
-  }
-  var oe = /* @__PURE__ */ new WeakMap();
-  function Ze(a2) {
-    let e = { "*": -1, _: -1 }, t = -1, n = a2.length;
-    for (let r = 0; r < n; r++) {
-      let s = a2[r];
-      if (s !== "*" && s !== "_" && s !== "~") continue;
-      let i = r === 0 ? `
-` : a2[r - 1], o = r + 1;
-      for (; o < n && a2[o] === s; ) o++;
-      i !== " " && i !== "	" && i !== `
-` && i !== "\r" && i !== "\f" && (s === "~" ? t = r : e[s] = r), r = o - 1;
-    }
-    return { maskedSrc: a2, lastPossibleEmStrongCloserIndex: e, lastPossibleDelCloserIndex: t };
-  }
-  function kt(a2, e) {
-    let t = Ze(e), n = oe.get(a2);
-    n ? n.push(t) : oe.set(a2, [t]);
-  }
-  function xt(a2) {
-    let e = oe.get(a2);
-    e && (e.pop(), e.length === 0 && oe.delete(a2));
-  }
-  function Re(a2, e, t) {
-    let n = oe.get(a2)?.at(-1);
-    return n && n.maskedSrc === e ? n.lastPossibleEmStrongCloserIndex[t] : Ze(e).lastPossibleEmStrongCloserIndex[t];
-  }
-  function Oe(a2, e) {
-    let t = oe.get(a2)?.at(-1);
-    return t && t.maskedSrc === e ? t.lastPossibleDelCloserIndex : Ze(e).lastPossibleDelCloserIndex;
-  }
-  function Y(a2, e = 0) {
-    let t = e, n = "";
-    for (let r of a2) if (r === "	") {
-      let s = 4 - t % 4;
-      n += " ".repeat(s), t += s;
-    } else n += r, t++;
-    return n;
-  }
-  function mt(a2) {
-    let e, t = false;
-    return a2.map((n) => {
-      if (t) return n;
-      let { depth: r, expanded: s, keptIndent: i, content: o } = Pn(n, e?.depth ?? 1 / 0);
-      if (e?.depth !== r && (e = void 0), e) {
-        let c = O.blockquoteFenceClose.exec(o)?.[1];
-        return !c || c[0] !== e.marker[0] || c.length < e.marker.length ? i : (e = void 0, s);
-      }
-      if (t = O.blockquoteListItemStart.test(o), t) return n;
-      let l = O.blockquoteFenceOpen.exec(o)?.[1];
-      return l && (e = { marker: l, depth: r }), s;
-    }).join(`
-`);
-  }
-  function Pn(a2, e) {
-    let t = 0, n = 0, r = 0, s = 0, i = "";
-    for (; r < e; ) {
-      let p = t, u = n;
-      for (; a2[p] === " " || a2[p] === "	"; ) u += gt(a2[p], u), p++;
-      if (a2[p] !== ">" || u - s > 3) break;
-      i += " ".repeat(u - n) + ">", r++, t = p + 1, n = u + 1, s = a2[t] === " " || a2[t] === "	" ? n + 1 : n;
-    }
-    if (r === 0) return { depth: r, expanded: a2, keptIndent: a2, content: a2 };
-    let o = "", l = "";
-    for (; (a2[t] === " " || a2[t] === "	") && n < s + 4; ) {
-      let p = gt(a2[t], n);
-      o += " ".repeat(p), l += n < s && p > 1 ? " ".repeat(p) : a2[t], n += p, t++;
-    }
-    let c = a2.slice(t);
-    return { depth: r, expanded: i + o + c, keptIndent: i + l + c, content: " ".repeat(Math.max(0, n - s)) + c };
-  }
-  function gt(a2, e) {
-    return a2 === "	" ? 4 - e % 4 : 1;
-  }
-  function yn(a2, e) {
-    let t = "";
-    for (let n = 0; n < a2.length; n++) {
-      if (a2[n] === "`") {
-        let r = e.inline.code.exec(a2.slice(n));
-        if (r) {
-          t += r[0], n += r[0].length - 1;
-          continue;
-        }
-      }
-      if (a2[n] === "\\" && (a2[n + 1] === "[" || a2[n + 1] === "]")) {
-        t += a2[n + 1], n++;
-        continue;
-      }
-      t += a2[n];
-    }
-    return t;
-  }
-  function bt(a2, e, t, n, r) {
-    let s = e.href, i = e.title || null, o = yn(a2[1], r), l = a2[0].charAt(0) === "!", c = n.state.inLink, p = n.state.linkEmitted, u = n.state.inRawBlock;
-    n.state.inLink = true, n.state.linkEmitted = false;
-    let x = n.inlineTokens(a2[1]), b = n.state.linkEmitted;
-    if (n.state.linkEmitted = p, n.state.inLink = c, !l) {
-      if (b) {
-        n.state.inRawBlock = u;
-        return;
-      }
-      n.state.linkEmitted = true;
-    }
-    return { type: l ? "image" : "link", raw: t, href: s, title: i, text: o, tokens: x };
-  }
-  function Sn(a2, e, t, n) {
-    let r = t.other.indentCodeCompensation.exec(a2);
-    if (r === null) return e;
-    let s = r[1].length;
-    return e.split(`
-`).map((i) => {
-      let o = t.other.beginningSpace.exec(i);
-      if (o === null) return i;
-      let [l] = o, c = l.indexOf("	");
-      if (c !== -1 && c < s) {
-        if (n) return " ".repeat(4 - s) + i.slice(c + 1);
-        if (a2[s] === "~") return i;
-      }
-      return i.slice(Math.min(l.length, s));
-    }).join(`
-`);
-  }
-  function _n(a2, e, t) {
-    if (a2 === "?") return a2;
-    if (a2) {
-      let r = t.other.blockquoteFenceClose.exec(e);
-      return r && r[1][0] === a2[0] && r[1].length >= a2.length ? "" : a2;
-    }
-    let n = 0;
-    for (; n < 3 && e[n] === " "; ) n++;
-    return e[n] === "<" || t.other.blockquoteStart.test(e) || t.other.blockquoteListItemStart.test(e) ? "?" : e[n] !== "`" && e[n] !== "~" ? "" : t.other.blockquoteFenceOpen.exec(e)?.[1] ?? "";
-  }
-  function Rt(a2, e, t) {
-    let n = a2, r;
-    for (; !e.test(n) && (r = t.other.nestedBlockMarker.exec(n)); ) n = n.slice(r[0].length);
-    return n;
-  }
-  function Ot(a2, e, t, n) {
-    if (!e.includes("<")) return false;
-    for (let r = 0; r < e.length; r++) {
-      if (e[r] === "\\") {
-        r++;
-        continue;
-      }
-      if (e[r] === "`") {
-        let o = n.inline.code.exec(e.slice(r));
-        if (o) {
-          r += o[0].length - 1;
-          continue;
-        }
-      }
-      if (e[r] !== "<") continue;
-      let s = a2.slice(t + r), i = n.inline.tag.exec(s) || n.inline.autolink.exec(s);
-      if (i) {
-        if (i[0].length > e.length - r) return true;
-        r += i[0].length - 1;
-      }
-    }
-    return false;
-  }
-  var L = class {
-    constructor(e) {
-      __publicField(this, "options");
-      __publicField(this, "rules");
-      __publicField(this, "lexer");
-      this.options = e || E;
-    }
-    space(e) {
-      let t = this.rules.block.newline.exec(e);
-      if (t && t[0].length > 0) return { type: "space", raw: t[0] };
-    }
-    code(e) {
-      if (!this.options.pedantic && this.lexer?.state.lastToken?.type === "def") return;
-      let t = this.rules.block.code.exec(e);
-      if (t) {
-        let n = this.options.pedantic ? t[0] : je(t[0]), r = n.replace(this.rules.other.codeRemoveIndent, "");
-        return { type: "code", raw: n, codeBlockStyle: "indented", text: r };
-      }
-    }
-    fences(e) {
-      let t = this.rules.block.fences.exec(e);
-      if (t) {
-        let n = t[0], r = Sn(n, t[3] || "", this.rules, this.lexer.state.top && !this.lexer.state.inBlockquote);
-        t[3] !== void 0 && (r === "" || r.endsWith(`
-`)) && (r += `
-`);
-        let s = t[2];
-        if (s) {
-          let i = 0, o = s.length;
-          for (; i < o && (s[i] === " " || s[i] === "	"); ) i++;
-          for (; o > i && (s[o - 1] === " " || s[o - 1] === "	"); ) o--;
-          s = s.slice(i, o).replace(this.rules.inline.anyPunctuation, "$1");
-        }
-        return { type: "code", raw: n, lang: s, text: r };
-      }
-    }
-    heading(e) {
-      let t = this.rules.block.heading.exec(e);
-      if (t) {
-        let n = t[2].trim();
-        if (this.rules.other.endingHash.test(n)) {
-          let r = H(n, "#");
-          (this.options.pedantic || !r || this.rules.other.endingSpaceTabChar.test(r)) && (n = r.trim());
-        }
-        return { type: "heading", raw: H(t[0], `
-`), depth: t[1].length, text: n, tokens: this.lexer.inline(n) };
-      }
-    }
-    hr(e) {
-      let t = this.rules.block.hr.exec(e);
-      if (t) return { type: "hr", raw: H(t[0], `
-`) };
-    }
-    blockquote(e) {
-      let t = this.rules.block.blockquote.exec(e);
-      if (t) {
-        let n = H(t[0], `
-`).split(`
-`), r = "", s = "", i = [];
-        for (; n.length > 0; ) {
-          let o = false, l = [], c;
-          for (c = 0; c < n.length; c++) if (this.rules.other.blockquoteStart.test(n[c])) l.push(n[c]), o = true;
-          else if (!o) l.push(n[c]);
-          else break;
-          n = n.slice(c);
-          let p = l.join(`
-`), x = (this.lexer.state.top && !this.lexer.state.inBlockquote && p.includes("	") ? mt(l) : p).replace(this.rules.other.blockquoteMarkerWhitespace, (m, w, T) => T.startsWith(" ") ? w + " " + T.slice(1) : w + Y(T, w.length)).replace(this.rules.other.blockquoteSetextReplace, `
-    $1`).replace(this.rules.other.blockquoteSetextReplace2, "");
-          r = r ? `${r}
-${p}` : p, s = s ? `${s}
-${x}` : x;
-          let b = this.lexer.state.top, f = this.lexer.state.inBlockquote, k = this.lexer.state.lastToken;
-          if (this.lexer.state.top = true, this.lexer.state.inBlockquote = true, this.lexer.blockTokens(x, i, true), this.lexer.state.top = b, this.lexer.state.inBlockquote = f, n.length === 0) break;
-          let h = i.length - 1;
-          for (; !this.options.pedantic && h >= 0 && i[h].type === "space"; ) h--;
-          let R = i[h], d = i.slice(h + 1).map((m) => m.raw).join("");
-          if (R?.type === "code" || R?.type === "heading" || R?.type === "hr" || R?.type === "html" || R?.type === "table") break;
-          if (R?.type === "blockquote") {
-            let m = R, w = n.join(`
-`), T = m.raw + d + `
-` + w.replace(this.rules.other.blockquoteSetextReplace2, "");
-            this.lexer.state.inBlockquote = true, this.lexer.state.lastToken = i[h - 1];
-            let z = this.blockquote(T);
-            this.lexer.state.inBlockquote = f, this.lexer.state.lastToken = k, i.splice(h, i.length - h, z);
-            let M = T.slice(z.raw.length), A = M.startsWith(`
-`) ? M.slice(1) : M, $ = A ? A.split(`
-`).length : 0, q = $ ? n.slice(0, -$) : n;
-            if (q.length > 0 && (r = `${r}
-${q.join(`
-`)}`), s = s.substring(0, s.length - d.length - m.text.length) + z.text, n = n.slice(q.length), n.length > 0 && this.rules.other.blockquoteStart.test(n[0])) continue;
-            break;
-          } else if (R?.type === "list") {
-            let m = R, w = ($) => ($.includes("	") ? $.replace(this.rules.other.blockquoteMarkerWhitespace, (le, G, C) => C.startsWith(" ") ? G + " " + C.slice(1) : G + Y(C, G.length)) : $).replace(this.rules.other.blockquoteSetextReplace2, ""), T = m.raw + d + `
-` + w(n.join(`
-`));
-            this.lexer.state.inBlockquote = true, this.lexer.state.lastToken = i[h - 1];
-            let z = this.list(T);
-            this.lexer.state.top = b, this.lexer.state.inBlockquote = f, this.lexer.state.lastToken = k, i.splice(h, i.length - h, z);
-            let M = m.raw.length + d.length, A = z.raw.length > M ? T.slice(M + 1, z.raw.length).split(`
-`).length : 0;
-            if (A > 0) {
-              let $ = n.slice(0, A).join(`
-`);
-              r = `${r}
-${$}`, s = `${s}
-${w($)}`;
-            }
-            if (n = n.slice(A), n.length > 0 && !this.rules.other.blockquoteStart.test(n[0])) break;
-            continue;
-          }
-        }
-        return { type: "blockquote", raw: r, tokens: i, text: s };
-      }
-    }
-    list(e) {
-      let t = this.rules.block.list.exec(e);
-      if (t) {
-        if (!this.options.pedantic && this.lexer.state.lastToken?.type === "text" && !this.rules.other.listInterruptsParagraph.test(e)) return;
-        let n = e, r = () => n.length - e.length, s = t[1].trim(), i = s.length > 1, o = { type: "list", raw: "", ordered: i, start: i ? +s.slice(0, -1) : "", loose: false, items: [] };
-        s = i ? `\\d{1,9}\\${s.slice(-1)}` : `\\${s}`, this.options.pedantic && (s = i ? s : "[*+-]");
-        let l = this.rules.other.listItemRegex(s), c = false;
-        for (; e; ) {
-          let b = false, f = "";
-          if (!(t = l.exec(e)) || this.rules.block.hr.test(e)) break;
-          let k = r();
-          e = e.substring(t[0].length);
-          let h = t[2].split(`
-`, 1)[0], R = t[1].length, d = this.options.pedantic ? Y(h, R) : h.replace(this.rules.other.leadingSpaceTab, (M) => Y(M, R)), m = e.split(`
-`, 1)[0], w = this.rules.other.blankLine.test(d), T = 0;
-          if (this.options.pedantic ? (T = 2, f = d.replace(this.rules.other.leadingSpaceTab, "")) : w ? T = R + 1 : (T = d.search(this.rules.other.nonSpaceChar), T = T > 4 ? 1 : T, f = d.slice(T), d = f, T += R), w && this.rules.other.blankLine.test(m)) {
-            do
-              e = e.substring(m.length + 1), m = e.split(`
-`, 1)[0];
-            while (e && this.rules.other.blankLine.test(m));
-            b = true;
-          }
-          if (!b) {
-            let M = this.rules.other.nextBulletRegex(T), A = this.rules.other.hrRegex(T), $ = this.rules.other.fencesBeginRegex(T), q = this.options.pedantic ? this.rules.other.pedanticHeadingBeginRegex(T) : this.rules.other.headingBeginRegex(T), le = this.rules.other.htmlBeginRegex(T), G = this.rules.other.blockquoteBeginRegex(T), C = false, D = this.options.pedantic ? -2 : -1, Q = 0, U = 0, K = "", Te = 0;
-            for (; e; ) {
-              let Fe = e.split(`
-`, 1)[0], N;
-              if (m = Fe, this.options.pedantic ? (m = m.replace(this.rules.other.listReplaceNesting, "  "), N = m) : N = m.replace(this.rules.other.leadingSpaceTab, (Z) => Y(Z)), $.test(m) || q.test(m) || le.test(m) || G.test(m) || M.test(m) || A.test(m)) break;
-              if (N.search(this.rules.other.nonSpaceChar) >= T || this.rules.other.blankLine.test(m)) f += `
-` + N.slice(T), C = false;
-              else {
-                if (w) break;
-                if (!this.options.pedantic && !C && K !== "?") {
-                  for (let y of f.slice(Te).split(`
-`)) K = _n(K, y, this.rules);
-                  if (Te = f.length + 1, K && K !== "?") break;
-                }
-                if (D > -2 && U <= f.length) {
-                  for (let y of f.slice(U).split(`
-`)) {
-                    let te = y.search(this.rules.other.nonSpaceChar);
-                    if (D >= 0 && te >= 0 && (te >= D + 4 || !this.rules.other.listTextInterrupt.test(y.slice(te)))) continue;
-                    D = -1;
-                    let v = y.includes("	") ? y : Rt(y, A, this.rules), ue = v.search(this.rules.other.nonSpaceChar);
-                    if (ue < 0 || ue > 3) continue;
-                    let ye = v.slice(ue);
-                    if (!this.rules.other.listTextInterrupt.test(ye)) D = y.length - ye.length, Q = v === y ? D + 4 : 0;
-                    else if ("`~<".includes(ye[0])) {
-                      D = -2;
-                      break;
-                    }
-                  }
-                  U = f.length + 1;
-                }
-                let Z = d;
-                if (!this.options.pedantic && !f.includes(`
-`) && !d.includes("	") && (Z = Rt(d, A, this.rules), this.rules.other.blankLine.test(Z))) break;
-                let we = !C && Z.replace(this.rules.other.tabCharGlobal, "    ").search(this.rules.other.nonSpaceChar) >= 4;
-                if (!C) {
-                  if (we && D < 0 || $.test(Z) || q.test(Z) || le.test(Z) || A.test(Z)) break;
-                  if (!this.options.pedantic) {
-                    let y = d.replace(this.rules.other.nestedContainerMarkers, "");
-                    if (this.rules.block.fences.test(y) || this.rules.block.heading.test(y) || this.rules.block.hr.test(y)) break;
-                  }
-                }
-                let Ge = !this.options.pedantic && this.rules.other.listSetextUnderline.test(m) && (we || C || !m.includes("	") && this.rules.block.lheading.test(`${d}
-${m}`)) ? " ".repeat(we ? Q : D >= 0 && !Q ? 0 : 4) + m.trimStart() : m, Pe = !this.options.pedantic && !C && N.startsWith("    ") ? this.rules.block.list.exec(d) : null;
-                if (Pe?.[2]) {
-                  let y = Pe[1].length, te = Pe[2].replace(this.rules.other.leadingSpaceTab, (ue) => Y(ue, y)), v = te.search(this.rules.other.nonSpaceChar);
-                  v > 0 && v <= 4 && !this.rules.other.nestedBlockMarker.test(te.slice(v)) && N.search(this.rules.other.nonSpaceChar) >= y + v && this.rules.other.listInterruptsParagraph.test(N.slice(y + v)) && (Ge = `    ${N}`);
-                }
-                f += `
-` + Ge, U = f.length + 1, Te = U, C = true;
-              }
-              w = this.rules.other.blankLine.test(m), e = e.substring(Fe.length + 1), d = N.slice(T);
-            }
-          }
-          let z = n.slice(k, r());
-          o.loose || (c ? o.loose = true : this.rules.other.doubleBlankLine.test(z) && (c = true)), o.items.push({ type: "list_item", raw: z, task: !!this.options.gfm && this.rules.other.listIsTask.test(f), loose: false, text: f, tokens: [] });
-        }
-        let p = o.items.at(-1);
-        if (p) p.raw = be(p.raw), p.text = be(p.text);
-        else return;
-        o.raw = be(n.slice(0, r()));
-        let u = [], x = this.lexer.state.top;
-        for (let b of o.items) if (this.lexer.state.top = false, u.push(this.lexer.inlineQueue.length), b.tokens = this.lexer.blockTokens(b.text, []), !o.loose) {
-          let f = b.tokens.filter((h) => h.type === "space"), k = f.length > 0 && f.some((h) => this.rules.other.anyLine.test(h.raw));
-          o.loose = k;
-        }
-        this.lexer.state.top = x;
-        for (let b = 0; b < o.items.length; b++) {
-          let f = o.items[b], k = f.tokens[0];
-          if (f.task && (k?.type === "text" || k?.type === "paragraph")) {
-            f.text = f.text.replace(this.rules.other.listReplaceTask, ""), k.raw = k.raw.replace(this.rules.other.listReplaceTask, ""), k.text = k.text.replace(this.rules.other.listReplaceTask, "");
-            let h = this.lexer.inlineQueue;
-            for (let d = u[b]; d < h.length; d++) if (h[d].tokens === k.tokens) {
-              h[d].src = h[d].src.replace(this.rules.other.listReplaceTask, "");
-              break;
-            }
-            let R = this.rules.other.listTaskCheckbox.exec(f.raw);
-            if (R) {
-              let d = { type: "checkbox", raw: R[0] + " ", checked: R[0] !== "[ ]" };
-              f.checked = d.checked, o.loose ? k.tokens ? (k.raw = d.raw + k.raw, k.text = d.raw + k.text, k.tokens.unshift(d)) : f.tokens.unshift({ type: "paragraph", raw: d.raw, text: d.raw, tokens: [d] }) : f.tokens.unshift(d);
-            }
-          } else f.task && (f.task = false);
-        }
-        if (o.loose) for (let b of o.items) {
-          b.loose = true;
-          for (let f of b.tokens) f.type === "text" && (f.type = "paragraph");
-        }
-        return o;
-      }
-    }
-    html(e) {
-      let t = this.rules.block.html.exec(e);
-      if (t) {
-        let n = this.lexer.state.lastToken?.type;
-        if (!this.options.pedantic && (n === "paragraph" || n === "text") && !this.rules.other.htmlBeginRegex(4).test(e)) return;
-        let r = je(t[0]);
-        return { type: "html", block: true, raw: r, pre: t[1] === "pre" || t[1] === "script" || t[1] === "style", text: r };
-      }
-    }
-    def(e) {
-      let t = this.rules.block.def.exec(e);
-      if (t) {
-        if (!this.rules.other.startAngleBracket.test(t[2]) && Ne(t[2], "()") !== -1) return;
-        let n = ae(t[1], this.options.pedantic), r = t[2] ? t[2].replace(this.rules.other.hrefBrackets, "$1").replace(this.rules.inline.anyPunctuation, "$1") : "", s = t[3] ? t[3].substring(1, t[3].length - 1).replace(this.rules.inline.anyPunctuation, "$1") : t[3];
-        return { type: "def", tag: n, raw: H(t[0], `
-`), href: r, title: s };
-      }
-    }
-    table(e) {
-      let t, n;
-      if (this.options.gfm && !this.options.pedantic) {
-        let o = this.rules.other.tableHeader.exec(e);
-        if (!o || !this.rules.other.tableDelimiter.test(o[2]) || (t = me(o[1]), n = o[2].replace(this.rules.other.tableAlignChars, "").split("|"), t.length !== n.length)) return;
-      }
-      let r = this.rules.block.table.exec(e);
-      if (!r || !this.rules.other.tableDelimiter.test(r[2])) return;
-      t ??= me(r[1]), n ??= r[2].replace(this.rules.other.tableAlignChars, "").split("|");
-      let s = this.rules.other.tableContent.test(r[3] ?? "") ? r[3].replace(this.rules.other.tableRowBlankLine, "").split(`
-`) : [], i = { type: "table", raw: H(r[0], `
-`), header: [], align: [], rows: [] };
-      if (t.length === n.length) {
-        for (let o of n) this.rules.other.tableAlignRight.test(o) ? i.align.push("right") : this.rules.other.tableAlignCenter.test(o) ? i.align.push("center") : this.rules.other.tableAlignLeft.test(o) ? i.align.push("left") : i.align.push(null);
-        for (let o = 0; o < t.length; o++) i.header.push({ text: t[o], tokens: this.lexer.inline(t[o]), header: true, align: i.align[o] });
-        for (let o of s) i.rows.push(me(o, i.header.length).map((l, c) => ({ text: l, tokens: this.lexer.inline(l), header: false, align: i.align[c] })));
-        return i;
-      }
-    }
-    lheading(e) {
-      let n = (!this.options.pedantic && this.lexer?.state.lastToken?.type === "def" ? this.rules.block.lheadingAfterDef : this.rules.block.lheading).exec(e);
-      if (n) {
-        let r = n[1].trim();
-        return !this.options.pedantic && r.includes(`
-`) && (r = r.replace(this.rules.other.setextContinuationIndent, `
-`)), { type: "heading", raw: H(n[0], `
-`), depth: n[2].charAt(0) === "=" ? 1 : 2, text: r, tokens: this.lexer.inline(r) };
-      }
-    }
-    paragraph(e) {
-      let t = this.rules.block.paragraph.exec(e);
-      if (t) {
-        let n = t[1].charAt(t[1].length - 1) === `
-` ? t[1].slice(0, -1) : t[1], r = n.indexOf(`
-`) === -1 && n.charCodeAt(0) > 32 ? n : n.replace(this.rules.other.leadingSpaceTabGlobal, "");
-        return { type: "paragraph", raw: t[0], text: r, tokens: this.lexer.inline(r) };
-      }
-    }
-    text(e) {
-      let t = this.rules.block.text.exec(e);
-      if (t) {
-        let n = t[0], r = t[0], s = this.rules.other.textIndentedContinuation.exec(e.slice(n.length));
-        return s && (n += s[0], r += s[0].replace(this.rules.other.codeRemoveIndent, "")), { type: "text", raw: n, text: r, tokens: this.lexer.inline(r) };
-      }
-    }
-    escape(e) {
-      if (e.charCodeAt(0) !== 92) return;
-      let t = this.rules.inline.escape.exec(e);
-      if (t) return { type: "escape", raw: t[0], text: t[1] };
-    }
-    tag(e) {
-      if (e.charCodeAt(0) !== 60) return;
-      let t = this.rules.inline.tag.exec(e);
-      if (t) return !this.lexer.state.inLink && this.rules.other.startATag.test(t[0]) ? this.lexer.state.inLink = true : this.lexer.state.inLink && this.rules.other.endATag.test(t[0]) && (this.lexer.state.inLink = false), !this.lexer.state.inRawBlock && this.rules.other.startPreScriptTag.test(t[0]) ? this.lexer.state.inRawBlock = true : this.lexer.state.inRawBlock && this.rules.other.endPreScriptTag.test(t[0]) && (this.lexer.state.inRawBlock = false), { type: "html", raw: t[0], inLink: this.lexer.state.inLink, inRawBlock: this.lexer.state.inRawBlock, block: false, text: t[0] };
-    }
-    link(e) {
-      if (this.lexer.state.linkParenPossible === false) return;
-      let t = e.charCodeAt(0);
-      if (t !== 91 && t !== 33) return;
-      let n = this.rules.inline.link.exec(e);
-      if (n) {
-        let r = n[0].charAt(0) === "!" ? 2 : 1;
-        if (!this.options.pedantic && Ot(e, n[1], r, this.rules)) return;
-        let s = n[2].trim();
-        if (!this.options.pedantic && this.rules.other.startAngleBracket.test(s)) {
-          if (!this.rules.other.endAngleBracket.test(s)) return;
-          let c = H(s.slice(0, -1), "\\");
-          if ((s.length - c.length) % 2 === 0) return;
-        } else {
-          let c = Ne(n[2], "()");
-          if (c === -2) return;
-          if (c > -1) {
-            let u = (n[0].charAt(0) === "!" ? 5 : 4) + n[1].length + c;
-            n[2] = n[2].substring(0, c), n[0] = n[0].substring(0, u).trim(), n[3] = "";
-          }
-        }
-        let i = H(n[0].slice(0, -1), "\\");
-        if ((n[0].length - i.length) % 2 === 0) return;
-        let o = n[2], l = "";
-        if (this.options.pedantic) {
-          let c = this.rules.other.pedanticHrefTitle.exec(o);
-          c && (o = c[1], l = c[3]);
-        } else l = n[3] ? n[3].slice(1, -1) : "";
-        return this.options.pedantic && (o = o.trim()), this.rules.other.startAngleBracket.test(o) && (this.options.pedantic && !this.rules.other.endAngleBracket.test(s) ? o = o.slice(1) : o = o.slice(1, -1)), bt(n, { href: o && o.replace(this.rules.inline.anyPunctuation, "$1"), title: l && l.replace(this.rules.inline.anyPunctuation, "$1") }, n[0], this.lexer, this.rules);
-      }
-    }
-    reflink(e, t) {
-      let n = e.charCodeAt(0);
-      if (n !== 91 && n !== 33) return;
-      let r;
-      if ((r = this.rules.inline.reflink.exec(e)) || (r = this.rules.inline.nolink.exec(e))) {
-        let s = r[0].charAt(0) === "!" ? 2 : 1;
-        if (!this.options.pedantic && Ot(e, r[1], s, this.rules)) return;
-        let i = t[ae(r[2] || r[1], this.options.pedantic)];
-        if (!i) {
-          let o = r[0].charAt(0);
-          return { type: "text", raw: o, text: o };
-        }
-        return bt(r, i, r[0], this.lexer, this.rules);
-      }
-    }
-    emStrong(e, t, n = "") {
-      let r = this.rules.inline.emStrongLDelim.exec(e);
-      if (!r || !r[1] && !r[2] && !r[3] && !r[4]) return;
-      let s = r[0][0], i = n === s, o = t.length - e.length, l = o;
-      for (; !this.options.pedantic && l > 0 && t[l - 1] === s; ) l--;
-      let c = [...t.slice(Math.max(0, l - 2), l)].at(-1) ?? "", p = c === "*" || c === "_" || this.rules.inline.punctuation.test(c);
-      l < o && (n = c);
-      let u = l < o ? p : n === "*" || n === "_" || this.rules.inline.punctuation.test(n);
-      if (r[4] && this.rules.other.unicodeAlphaNumeric.test(n)) return;
-      let x = r[1] || r[3] || "";
-      if (!x || !n || u) {
-        let b = [...r[0]].length - 1, f, k, h = b, R = 0, d = 0, m = 0, w = 0, T = s === "*" ? "_" : "*", z = o - l + b, M = !this.options.pedantic && !!c.trim() && (!!x || s === "*" && !p);
-        if (s !== "*" && s !== "_") return;
-        let A = s === "*" ? this.rules.inline.emStrongRDelimAst : this.rules.inline.emStrongRDelimUnd, $ = Re(this, t, s), q = t.length - e.length + b;
-        if ($ < q) return;
-        t = t.slice(-1 * e.length + b);
-        let le = $ - q;
-        for (A.lastIndex = 0; (r = A.exec(t)) !== null && !(r.index > le); ) {
-          if (f = r[1] || r[2] || r[3] || r[4] || r[5] || r[6], !f) continue;
-          k = [...f].length;
-          let G = k > h - b, C = k <= d && !!((m + k) % 3 || !(m % 3 || k % 3));
-          if (C) {
-            for (; w < r.index && t[w] !== T; ) w++;
-            C = w >= r.index;
-          }
-          if (r[3] || r[4]) {
-            h += k;
-            continue;
-          } else if ((r[5] || r[6] || M && G) && z % 3 && !((z + k) % 3)) {
-            if (i && (r[5] || r[6])) break;
-            C ? (R -= k, d -= k) : (R += k, !this.options.pedantic && (r[5] || r[6]) && (d += k, m = k));
-            continue;
-          }
-          if (C && h <= k) break;
-          if (h -= k, G && (d = 0), h > 0) continue;
-          k = Math.min(k, k + h + R);
-          let D = [...r[0]][0].length, Q = e.slice(0, b + r.index + D + k);
-          if (Math.min(b, k) % 2) {
-            let K = Q.slice(1, -1);
-            return { type: "em", raw: Q, text: K, tokens: this.lexer.inlineTokens(K) };
-          }
-          let U = Q.slice(2, -2);
-          return { type: "strong", raw: Q, text: U, tokens: this.lexer.inlineTokens(U) };
-        }
-      }
-    }
-    codespan(e) {
-      if (e.charCodeAt(0) !== 96) return;
-      let t = this.rules.inline.code.exec(e);
-      if (t) {
-        let n = t[2].replace(this.rules.other.newLineCharGlobal, " "), r = this.rules.other.nonSpaceChar.test(n), s = this.rules.other.startingSpaceChar.test(n) && this.rules.other.endingSpaceChar.test(n);
-        return r && s && (n = n.substring(1, n.length - 1)), { type: "codespan", raw: t[0], text: n };
-      }
-    }
-    br(e) {
-      let t = e.charCodeAt(0);
-      if (t !== 32 && t !== 92 && t !== 10) return;
-      let n = this.rules.inline.br.exec(e);
-      if (n) return { type: "br", raw: n[0] };
-    }
-    del(e, t, n = "") {
-      if (e.charCodeAt(0) !== 126) return;
-      let r = this.rules.inline.delLDelim.exec(e);
-      if (!r) return;
-      if (!(r[1] || "") || !n || this.rules.inline.punctuation.test(n)) {
-        let i = [...r[0]].length - 1, o, l, c = i, p = this.rules.inline.delRDelim, u = Oe(this, t), x = t.length - e.length + i;
-        if (u < x) return;
-        t = t.slice(-1 * e.length + i);
-        let b = u - x;
-        for (p.lastIndex = 0; (r = p.exec(t)) !== null && !(r.index > b); ) {
-          if (o = r[1] || r[2] || r[3] || r[4] || r[5] || r[6], !o || (l = [...o].length, l !== i)) continue;
-          if (r[3] || r[4]) {
-            c += l;
-            continue;
-          }
-          if (c -= l, c > 0) continue;
-          l = Math.min(l, l + c);
-          let f = [...r[0]][0].length, k = e.slice(0, i + r.index + f + l), h = k.slice(i, -i);
-          return { type: "del", raw: k, text: h, tokens: this.lexer.inlineTokens(h) };
-        }
-      }
-    }
-    autolink(e) {
-      if (e.charCodeAt(0) !== 60) return;
-      let t = this.rules.inline.autolink.exec(e);
-      if (t) {
-        let n, r;
-        return t[2] === "@" ? (n = t[1], r = "mailto:" + n) : (n = t[1], r = n), { type: "link", raw: t[0], text: n, href: r, autolink: true, tokens: [{ type: "text", raw: n, text: n }] };
-      }
-    }
-    url(e) {
-      let t;
-      if (t = this.rules.inline.url.exec(e)) {
-        let n, r;
-        if (t[2] === "@") n = t[0], r = "mailto:" + n;
-        else {
-          let s;
-          do
-            s = t[0], t[0] = this.rules.inline._backpedal.exec(t[0])?.[0] ?? "";
-          while (s !== t[0]);
-          n = t[0], t[1] === "www." ? r = "http://" + t[0] : r = t[0];
-        }
-        return { type: "link", raw: t[0], text: n, href: r, autolink: true, tokens: [{ type: "text", raw: n, text: n }] };
-      }
-    }
-    inlineText(e) {
-      return ve(e, this.rules.inline.text, this.lexer.state.inRawBlock);
-    }
-  };
-  function ve(a2, e, t) {
-    let n = e.exec(a2);
-    if (n) return { type: "text", raw: n[0], text: t ? n[0] : ft(n[0]), escaped: t };
-  }
-  var _a_instances, e_fn, t_fn, n_fn, s_fn, i_fn, r_fn, _a;
-  var _ = (_a = class {
-    constructor(e) {
-      __privateAdd(this, _a_instances);
-      __publicField(this, "tokens");
-      __publicField(this, "options");
-      __publicField(this, "state");
-      __publicField(this, "inlineQueue");
-      __publicField(this, "tokenizer");
-      this.tokens = [], this.tokens.links = /* @__PURE__ */ Object.create(null), this.options = e || E, this.options.tokenizer = this.options.tokenizer || new L(), this.tokenizer = this.options.tokenizer, this.tokenizer.options = this.options, this.tokenizer.lexer = this, this.inlineQueue = [], this.state = { inLink: false, inRawBlock: false, linkEmitted: false, linkParenPossible: true, top: true, inBlockquote: false };
-      let t = { other: O, block: ge.normal, inline: ie.normal };
-      this.options.pedantic ? (t.block = ge.pedantic, t.inline = ie.pedantic) : this.options.gfm && (t.block = ge.gfm, this.options.breaks ? t.inline = ie.breaks : t.inline = ie.gfm), this.tokenizer.rules = t;
-    }
-    static get rules() {
-      return { block: ge, inline: ie };
-    }
-    static lex(e, t) {
-      return new _a(t).lex(e);
-    }
-    static lexInline(e, t) {
-      let n = new _a(t);
-      return e.includes("\r") && (e = e.replace(O.carriageReturn, `
-`)), n.inlineTokens(e);
-    }
-    lex(e) {
-      e = e.replace(O.carriageReturn, `
-`), this.blockTokens(e, this.tokens);
-      for (let t = 0; t < this.inlineQueue.length; t++) {
-        let n = this.inlineQueue[t];
-        this.state.inRawBlock = false, this.inlineTokens(n.src, n.tokens);
-      }
-      return this.inlineQueue = [], this.tokens;
-    }
-    blockTokens(e, t = [], n = false) {
-      this.tokenizer.lexer = this;
-      let r = this.state.lastToken;
-      this.options.pedantic && (e = e.replace(O.tabCharGlobal, "    ").replace(O.spaceLine, ""));
-      let s = 1 / 0, i, o = this.options.gfm && !this.options.pedantic && this.tokenizer.paragraph === L.prototype.paragraph;
-      for (; e; ) {
-        if (e.length < s) s = e.length;
-        else {
-          __privateMethod(this, _a_instances, r_fn).call(this, e.charCodeAt(0));
-          break;
-        }
-        this.state.lastToken = t.at(-1);
-        let l;
-        if (this.options.extensions?.block?.some((p) => (l = p.call({ lexer: this }, e, t)) ? (e = e.substring(l.raw.length), t.push(l), true) : false)) continue;
-        if (l = this.tokenizer.space(e)) {
-          e = e.substring(l.raw.length);
-          let p = t.at(-1);
-          l.raw.length === 1 && p !== void 0 ? p.raw += `
-` : t.push(l);
-          continue;
-        }
-        if (l = this.tokenizer.code(e)) {
-          e = e.substring(l.raw.length);
-          let p = t.at(-1);
-          p?.type === "paragraph" || p?.type === "text" ? (p.raw += (p.raw.endsWith(`
-`) ? "" : `
-`) + l.raw, p.text += `
-` + l.text, this.inlineQueue.at(-1).src = p.text) : t.push(l);
-          continue;
-        }
-        if (l = this.tokenizer.fences(e)) {
-          e = e.substring(l.raw.length), t.push(l);
-          continue;
-        }
-        if (l = this.tokenizer.heading(e)) {
-          e = e.substring(l.raw.length), t.push(l);
-          continue;
-        }
-        if (l = this.tokenizer.hr(e)) {
-          e = e.substring(l.raw.length), t.push(l);
-          continue;
-        }
-        if (l = this.tokenizer.blockquote(e)) {
-          e = e.substring(l.raw.length), t.push(l);
-          continue;
-        }
-        if (l = this.tokenizer.list(e)) {
-          e = e.substring(l.raw.length), t.push(l);
-          continue;
-        }
-        if (l = this.tokenizer.html(e)) {
-          e = e.substring(l.raw.length), t.push(l);
-          continue;
-        }
-        if (l = this.tokenizer.def(e)) {
-          e = e.substring(l.raw.length);
-          let p = t.at(-1);
-          p?.type === "paragraph" || p?.type === "text" ? (p.raw += (p.raw.endsWith(`
-`) ? "" : `
-`) + l.raw, p.text += `
-` + l.raw, this.inlineQueue.at(-1).src = p.text) : (this.tokens.links[l.tag] || (this.tokens.links[l.tag] = { href: l.href, title: l.title }), t.push(l));
-          continue;
-        }
-        if (l = this.tokenizer.table(e)) {
-          e = e.substring(l.raw.length), t.push(l);
-          continue;
-        }
-        if (l = this.tokenizer.lheading(e)) {
-          e = e.substring(l.raw.length), t.push(l);
-          continue;
-        }
-        let c = e;
-        if (this.options.extensions?.startBlock) {
-          let p = 1 / 0, u = e.slice(1), x;
-          this.options.extensions.startBlock.forEach((b) => {
-            x = b.call({ lexer: this }, u), typeof x == "number" && x >= 0 && (p = Math.min(p, x));
-          }), p < 1 / 0 && p >= 0 && (c = e.substring(0, p + 1));
-        }
-        if (this.state.top && (l = this.tokenizer.paragraph(c))) {
-          let p = t.at(-1);
-          (n || p === i && o) && p?.type === "paragraph" ? (p.raw += (p.raw.endsWith(`
-`) ? "" : `
-`) + l.raw, p.text += `
-` + l.text, this.inlineQueue.pop(), this.inlineQueue.at(-1).src = p.text, i = p) : (t.push(l), i = l), n = c.length !== e.length, e = e.substring(l.raw.length);
-          continue;
-        }
-        if (l = this.tokenizer.text(e)) {
-          e = e.substring(l.raw.length);
-          let p = t.at(-1);
-          p?.type === "text" ? (p.raw += (p.raw.endsWith(`
-`) ? "" : `
-`) + l.raw, p.text += `
-` + l.text, this.inlineQueue.pop(), this.inlineQueue.at(-1).src = p.text) : t.push(l);
-          continue;
-        }
-        if (e) {
-          __privateMethod(this, _a_instances, r_fn).call(this, e.charCodeAt(0));
-          break;
-        }
-      }
-      return this.state.top = true, this.state.lastToken = r, t;
-    }
-    inline(e, t = []) {
-      return this.inlineQueue.push({ src: e, tokens: t }), t;
-    }
-    inlineTokens(e, t = []) {
-      this.tokenizer.lexer = this;
-      let n = this.state.linkParenPossible;
-      this.state.linkParenPossible = e.includes(")");
-      try {
-        return __privateMethod(this, _a_instances, t_fn).call(this, e, t);
-      } finally {
-        this.state.linkParenPossible = n;
-      }
-    }
-  }, _a_instances = new WeakSet(), e_fn = function(e) {
-    if (!e.includes("[")) return false;
-    let t = this.tokenizer.rules.inline.link;
-    for (let n of e.matchAll(this.tokenizer.rules.inline.blockSkip)) if (t.test(n[0]) && e.charAt(n.index - 1) !== "!") return true;
-    for (let n of e.matchAll(this.tokenizer.rules.inline.reflinkSearch)) {
-      let r = n[0], s = r.lastIndexOf("[");
-      if (!(r.charAt(0) === "!" || !Object.hasOwn(this.tokens.links, ae(r.slice(s + 1, -1), this.options.pedantic))) && !(s > 1 && __privateMethod(this, _a_instances, e_fn).call(this, r.slice(1, s - 1)))) return true;
-    }
-    return false;
-  }, t_fn = function(e, t) {
-    let n = e.includes("*") || e.includes("_") || e.includes("~"), r = n || this.options.hooks?.emStrongMask || this.tokenizer.emStrong !== L.prototype.emStrong || this.tokenizer.del !== L.prototype.del ? __privateMethod(this, _a_instances, i_fn).call(this, e) : e;
-    if (!n) return __privateMethod(this, _a_instances, n_fn).call(this, e, r, t);
-    kt(this.tokenizer, r);
-    try {
-      return __privateMethod(this, _a_instances, n_fn).call(this, e, r, t);
-    } finally {
-      xt(this.tokenizer);
-    }
-  }, n_fn = function(e, t, n) {
-    let r = this.tokenizer.url === L.prototype.url && this.tokenizer.inlineText === L.prototype.inlineText && ht(this.tokenizer.rules.inline), s = e.length, i = r && e.includes("@") ? e.matchAll(r.bare) : void 0, o = i?.next().value, l = false, c = "", p = 1 / 0;
-    for (; e; ) {
-      if (e.length < p) p = e.length;
-      else {
-        __privateMethod(this, _a_instances, r_fn).call(this, e.charCodeAt(0));
-        break;
-      }
-      l || (c = ""), l = false;
-      let u;
-      if (this.options.extensions?.inline?.some((h) => (u = h.call({ lexer: this }, e, n)) ? (e = e.substring(u.raw.length), n.push(u), true) : false)) continue;
-      if (u = this.tokenizer.escape(e)) {
-        e = e.substring(u.raw.length), n.push(u);
-        continue;
-      }
-      if (u = this.tokenizer.tag(e)) {
-        e = e.substring(u.raw.length), n.push(u);
-        continue;
-      }
-      if (u = this.tokenizer.link(e)) {
-        e = e.substring(u.raw.length), n.push(u);
-        continue;
-      }
-      if (u = this.tokenizer.reflink(e, this.tokens.links)) {
-        e = e.substring(u.raw.length);
-        let h = n.at(-1);
-        u.type === "text" && h?.type === "text" ? (h.raw += u.raw, h.text += u.text) : n.push(u);
-        continue;
-      }
-      let x = e[0];
-      if (x === "*" || x === "_") {
-        let h = t.length - e.length;
-        if (Re(this.tokenizer, t, x) <= h) {
-          let d = 1;
-          for (; d < e.length && e.charCodeAt(d) === x.charCodeAt(0); ) d++;
-          let m = e.substring(0, d), w = n.at(-1);
-          w?.type === "text" && !!w.escaped === this.state.inRawBlock ? (w.raw += m, w.text += m) : n.push({ type: "text", raw: m, text: m, escaped: this.state.inRawBlock }), e = e.substring(d), c = x, l = true;
-          continue;
-        }
-      } else if (x === "~") {
-        let h = t.length - e.length;
-        if (Oe(this.tokenizer, t) <= h) {
-          let d = 1;
-          for (; d < e.length && e.charCodeAt(d) === 126; ) d++;
-          let m = e.substring(0, d), w = n.at(-1);
-          w?.type === "text" && !!w.escaped === this.state.inRawBlock ? (w.raw += m, w.text += m) : n.push({ type: "text", raw: m, text: m, escaped: this.state.inRawBlock }), e = e.substring(d), c = x, l = true;
-          continue;
-        }
-      }
-      if (u = this.tokenizer.emStrong(e, t, c)) {
-        e = e.substring(u.raw.length), n.push(u);
-        continue;
-      }
-      if (u = this.tokenizer.codespan(e)) {
-        e = e.substring(u.raw.length), n.push(u);
-        continue;
-      }
-      if (u = this.tokenizer.br(e)) {
-        e = e.substring(u.raw.length), n.push(u);
-        continue;
-      }
-      if (u = this.tokenizer.del(e, t, c)) {
-        e = e.substring(u.raw.length), n.push(u);
-        continue;
-      }
-      if (u = this.tokenizer.autolink(e)) {
-        e = e.substring(u.raw.length), n.push(u);
-        continue;
-      }
-      let b = 1 / 0, f = 1 / 0;
-      if (i && !this.state.inLink) {
-        let h = s - e.length;
-        for (; o && o.index + o[0].length <= h; ) o = i.next().value;
-        o && (b = o.index + o[1].length - h, f = o.index + o[0].length - h);
-      }
-      if (!this.state.inLink && (!r || b <= 0 || r.urlStart.test(e)) && (u = this.tokenizer.url(e))) {
-        e = e.substring(u.raw.length), n.push(u);
-        continue;
-      }
-      let k = e;
-      if (this.options.extensions?.startInline) {
-        let h = 1 / 0, R = e.slice(1), d;
-        this.options.extensions.startInline.forEach((m) => {
-          d = m.call({ lexer: this }, R), typeof d == "number" && d >= 0 && (h = Math.min(h, d));
-        }), h < 1 / 0 && h >= 0 && (k = e.substring(0, h + 1));
-      }
-      if (b > 0 && f < k.length && (k = k.slice(0, b)), u = r ? ve(k, r.text, this.state.inRawBlock) : this.tokenizer.inlineText(k), u) {
-        if (e = e.substring(u.raw.length), u.raw.slice(-1) !== "_") {
-          let R = u.raw, d = R.charCodeAt(R.length - 1);
-          c = d >= 56320 && d <= 57343 && R.length >= 2 && R.charCodeAt(R.length - 2) >= 55296 && R.charCodeAt(R.length - 2) <= 56319 ? R.slice(-2) : R.slice(-1);
-        }
-        l = true;
-        let h = n.at(-1);
-        h?.type === "text" ? (h.raw += u.raw, h.text += u.text) : n.push(u);
-        continue;
-      }
-      if (e) {
-        __privateMethod(this, _a_instances, r_fn).call(this, e.charCodeAt(0));
-        break;
-      }
-    }
-    return n;
-  }, s_fn = function(e, t) {
-    let { blockSkip: n, tag: r, autolink: s } = this.tokenizer.rules.inline, i = "", o = 0, l, c = t.lastIndexOf(">"), p;
-    for (n.lastIndex = 0; l = n.exec(e); ) {
-      let u = l.index + (l[2] ? l[2].length : 0), x = l.index + l[0].length;
-      if (e.charAt(u) === "<") {
-        if (l[0] === "<" && (p ??= [t.lastIndexOf("-->"), t.lastIndexOf("?>"), t.lastIndexOf("]]>")]), u > c || p && l[0] === "<" && (t.startsWith("<!--", u) && p[0] < u || t.startsWith("<?", u) && p[1] < u || t.startsWith("<![CDATA[", u) && p[2] < u)) {
-          n.lastIndex = u + 1;
-          continue;
-        }
-        let b = t.slice(u), f = r.exec(b) || s.exec(b);
-        if (!f) {
-          n.lastIndex = u + 1;
-          continue;
-        }
-        x = u + f[0].length, n.lastIndex = x;
-      }
-      i += e.slice(o, u) + "[" + "a".repeat(x - u - 2) + "]", o = x;
-    }
-    return i + e.slice(o);
-  }, i_fn = function(e) {
-    let t = e;
-    if (this.tokens.links && e.includes("[")) {
-      let n = this.tokenizer.rules.inline.reflinkSearch, r = (s) => {
-        let i = s.lastIndexOf("[");
-        if (!Object.hasOwn(this.tokens.links, ae(s.slice(i + 1, -1), this.options.pedantic))) return s;
-        if (i > 1 && s.charAt(0) !== "!") {
-          let o = s.slice(1, i - 1);
-          if (__privateMethod(this, _a_instances, e_fn).call(this, o)) return "[" + o.replace(n, r) + "][" + "a".repeat(s.length - i - 2) + "]";
-        }
-        return "[" + "a".repeat(s.length - 2) + "]";
-      };
-      t = t.replace(n, r);
-    }
-    return t = t.replace(this.tokenizer.rules.inline.anyPunctuationOutsideCode, (n, r, s) => s ? "+".repeat(n.length) : r ? r + n.slice(r.length, -r.length).replaceAll("`", "+") + r : n), t = __privateMethod(this, _a_instances, s_fn).call(this, t, e), t = this.options.hooks?.emStrongMask?.call({ lexer: this }, t) ?? t, t;
-  }, r_fn = function(e) {
-    let t = "Infinite loop on byte: " + e;
-    if (this.options.silent) console.error(t);
-    else throw new Error(t);
-  }, _a);
-  function We(a2, e = false) {
-    let t;
-    for (let n = 0; n < a2.length; n++) {
-      let r = a2[n], s = r;
-      if (r.type === "codespan" || r.type === "escape" || e && r.type === "text") {
-        let i = S(r.text, true);
-        i !== r.text && (s = { ...r, text: i });
-      } else if (r.type === "link" && r.autolink) {
-        let i = S(r.text, true), o = r.tokens, l = o && (o.length === 1 && o[0].type === "text" && o[0].text === r.text ? i !== r.text ? [{ ...o[0], text: i }] : o : We(o, true));
-        (i !== r.text || l !== o) && (s = l !== o ? { ...r, text: i, tokens: l } : { ...r, text: i });
-      } else if ("tokens" in r && r.tokens) {
-        let i = We(r.tokens, e);
-        i !== r.tokens && (s = { ...r, tokens: i });
-      }
-      s !== r ? (t || (t = a2.slice(0, n)), t.push(s)) : t && t.push(r);
-    }
-    return t || a2;
-  }
-  var j = class {
-    constructor(e) {
-      __publicField(this, "options");
-      __publicField(this, "parser");
-      this.options = e || E;
-    }
-    space(e) {
-      return "";
-    }
-    code({ text: e, lang: t, escaped: n }) {
-      let r = (t || "").trim().match(O.notSpaceStart)?.[0], s = e ? e.replace(O.endingNewline, "") + `
-` : "";
-      return r ? '<pre><code class="language-' + S(r) + '">' + (n ? s : S(s, true)) + `</code></pre>
-` : "<pre><code>" + (n ? s : S(s, true)) + `</code></pre>
-`;
-    }
-    blockquote({ tokens: e }) {
-      return `<blockquote>
-${this.parser.parse(e)}</blockquote>
-`;
-    }
-    html({ text: e }) {
-      return e;
-    }
-    def(e) {
-      return "";
-    }
-    heading({ tokens: e, depth: t }) {
-      return `<h${t}>${this.parser.parseInline(e)}</h${t}>
-`;
-    }
-    hr(e) {
-      return `<hr>
-`;
-    }
-    list(e) {
-      let t = e.ordered, n = e.start, r = "";
-      for (let o = 0; o < e.items.length; o++) {
-        let l = e.items[o];
-        r += this.listitem(l);
-      }
-      let s = t ? "ol" : "ul", i = t && n !== 1 ? ' start="' + n + '"' : "";
-      return "<" + s + i + `>
-` + r + "</" + s + `>
-`;
-    }
-    listitem(e) {
-      return `<li>${this.parser.parse(e.tokens)}</li>
-`;
-    }
-    checkbox({ checked: e }) {
-      return "<input " + (e ? 'checked="" ' : "") + 'disabled="" type="checkbox"> ';
-    }
-    paragraph({ tokens: e }) {
-      return `<p>${this.parser.parseInline(e)}</p>
-`;
-    }
-    table(e) {
-      let t = "", n = "";
-      for (let s = 0; s < e.header.length; s++) n += this.tablecell(e.header[s]);
-      t += this.tablerow({ text: n });
-      let r = "";
-      for (let s = 0; s < e.rows.length; s++) {
-        let i = e.rows[s];
-        n = "";
-        for (let o = 0; o < i.length; o++) n += this.tablecell(i[o]);
-        r += this.tablerow({ text: n });
-      }
-      return r && (r = `<tbody>${r}</tbody>`), `<table>
-<thead>
-` + t + `</thead>
-` + r + `</table>
-`;
-    }
-    tablerow({ text: e }) {
-      return `<tr>
-${e}</tr>
-`;
-    }
-    tablecell(e) {
-      let t = this.parser.parseInline(e.tokens), n = e.header ? "th" : "td";
-      return (e.align ? `<${n} align="${e.align}">` : `<${n}>`) + t + `</${n}>
-`;
-    }
-    strong({ tokens: e }) {
-      return `<strong>${this.parser.parseInline(e)}</strong>`;
-    }
-    em({ tokens: e }) {
-      return `<em>${this.parser.parseInline(e)}</em>`;
-    }
-    codespan({ text: e }) {
-      return `<code>${S(e, true)}</code>`;
-    }
-    br(e) {
-      return "<br>";
-    }
-    del({ tokens: e }) {
-      return `<del>${this.parser.parseInline(e)}</del>`;
-    }
-    link({ href: e, title: t, text: n, tokens: r, autolink: s }) {
-      let i = s ? S(n, true) : this.parser.parseInline(r), o = He(e);
-      if (o === null) return i;
-      e = S(o, s);
-      let l = '<a href="' + e + '"';
-      return t && (l += ' title="' + S(t) + '"'), l += ">" + i + "</a>", l;
-    }
-    image({ href: e, title: t, text: n, tokens: r }) {
-      r && (n = this.parser.parseInline(We(r), this.parser.textRenderer));
-      let s = He(e);
-      if (s === null) return S(n);
-      e = s;
-      let i = `<img src="${S(e)}" alt="${S(n)}"`;
-      return t && (i += ` title="${S(t)}"`), i += ">", i;
-    }
-    text(e) {
-      return "tokens" in e && e.tokens ? this.parser.parseInline(e.tokens) : "escaped" in e && e.escaped ? e.text : S(e.text);
-    }
-  };
-  var F = class {
-    constructor() {
-      __publicField(this, "parser");
-    }
-    strong({ text: e, tokens: t }) {
-      return t ? this.parser.parseInline(t, this) : e;
-    }
-    em({ text: e, tokens: t }) {
-      return t ? this.parser.parseInline(t, this) : e;
-    }
-    codespan({ text: e }) {
-      return e;
-    }
-    del({ text: e, tokens: t }) {
-      return t ? this.parser.parseInline(t, this) : e;
-    }
-    html({ text: e }) {
-      return e;
-    }
-    text({ text: e }) {
-      return e;
-    }
-    link({ text: e, tokens: t }) {
-      return t ? this.parser.parseInline(t, this) : e;
-    }
-    image({ text: e, tokens: t }) {
-      return t ? this.parser.parseInline(t, this) : e;
-    }
-    br() {
-      return `
-`;
-    }
-    checkbox({ raw: e }) {
-      return e;
-    }
-  };
-  var I = class a {
-    constructor(e) {
-      __publicField(this, "options");
-      __publicField(this, "renderer");
-      __publicField(this, "textRenderer");
-      this.options = e || E, this.options.renderer = this.options.renderer || new j(), this.renderer = this.options.renderer, this.renderer.options = this.options, this.renderer.parser = this, this.textRenderer = new F(), this.textRenderer.parser = this;
-    }
-    static parse(e, t) {
-      return new a(t).parse(e);
-    }
-    static parseInline(e, t) {
-      return new a(t).parseInline(e);
-    }
-    parse(e) {
-      this.renderer.parser = this;
-      let t = "";
-      for (let n = 0; n < e.length; n++) {
-        let r = e[n], s = this.options.extensions?.renderers;
-        if (s && Object.hasOwn(s, r.type) && s[r.type]) {
-          let o = r, l = s[o.type].call({ parser: this }, o);
-          if (l !== false || !["space", "hr", "heading", "code", "table", "blockquote", "list", "checkbox", "html", "def", "paragraph", "text"].includes(o.type)) {
-            t += l === false ? "" : l ?? "";
-            continue;
-          }
-        }
-        let i = r;
-        switch (i.type) {
-          case "space": {
-            t += this.renderer.space(i);
-            break;
-          }
-          case "hr": {
-            t += this.renderer.hr(i);
-            break;
-          }
-          case "heading": {
-            t += this.renderer.heading(i);
-            break;
-          }
-          case "code": {
-            t += this.renderer.code(i);
-            break;
-          }
-          case "table": {
-            t += this.renderer.table(i);
-            break;
-          }
-          case "blockquote": {
-            t += this.renderer.blockquote(i);
-            break;
-          }
-          case "list": {
-            t += this.renderer.list(i);
-            break;
-          }
-          case "checkbox": {
-            t += this.renderer.checkbox(i);
-            break;
-          }
-          case "html": {
-            t += this.renderer.html(i);
-            break;
-          }
-          case "def": {
-            t += this.renderer.def(i);
-            break;
-          }
-          case "paragraph": {
-            t += this.renderer.paragraph(i);
-            break;
-          }
-          case "text": {
-            t += this.renderer.text(i);
-            break;
-          }
-          default: {
-            let o = 'Token with "' + i.type + '" type was not found.';
-            if (this.options.silent) return console.error(o), "";
-            throw new Error(o);
-          }
-        }
-      }
-      return t;
-    }
-    parseInline(e, t = this.renderer) {
-      t.parser = this;
-      let n = "";
-      for (let r = 0; r < e.length; r++) {
-        let s = e[r], i = this.options.extensions?.renderers;
-        if (i && Object.hasOwn(i, s.type) && i[s.type]) {
-          let l = i[s.type].call({ parser: this }, s);
-          if (l !== false || !["escape", "html", "link", "image", "checkbox", "strong", "em", "codespan", "br", "del", "text"].includes(s.type)) {
-            n += l === false ? "" : l ?? "";
-            continue;
-          }
-        }
-        let o = s;
-        switch (o.type) {
-          case "escape": {
-            n += t.text(o);
-            break;
-          }
-          case "html": {
-            n += t.html(o);
-            break;
-          }
-          case "link": {
-            n += t.link(o);
-            break;
-          }
-          case "image": {
-            n += t.image(o);
-            break;
-          }
-          case "checkbox": {
-            n += t.checkbox(o);
-            break;
-          }
-          case "strong": {
-            n += t.strong(o);
-            break;
-          }
-          case "em": {
-            n += t.em(o);
-            break;
-          }
-          case "codespan": {
-            n += t.codespan(o);
-            break;
-          }
-          case "br": {
-            n += t.br(o);
-            break;
-          }
-          case "del": {
-            n += t.del(o);
-            break;
-          }
-          case "text": {
-            n += t.text(o);
-            break;
-          }
-          default: {
-            let l = 'Token with "' + o.type + '" type was not found.';
-            if (this.options.silent) return console.error(l), "";
-            throw new Error(l);
-          }
-        }
-      }
-      return n;
-    }
-  };
-  var _a2;
-  var B = (_a2 = class {
-    constructor(e) {
-      __publicField(this, "options");
-      __publicField(this, "block");
-      this.options = e || E;
-    }
-    preprocess(e) {
-      return e;
-    }
-    postprocess(e) {
-      return e;
-    }
-    processAllTokens(e) {
-      return e;
-    }
-    emStrongMask(e) {
-      return e;
-    }
-    provideLexer(e = this.block) {
-      return e ? _.lex : _.lexInline;
-    }
-    provideParser(e = this.block) {
-      return e ? I.parse : I.parseInline;
-    }
-  }, __publicField(_a2, "passThroughHooks", /* @__PURE__ */ new Set(["preprocess", "postprocess", "processAllTokens", "emStrongMask"])), __publicField(_a2, "passThroughHooksRespectAsync", /* @__PURE__ */ new Set(["preprocess", "postprocess", "processAllTokens"])), _a2);
-  var In = /* @__PURE__ */ new Set(["options", "parser"]);
-  var Cn = /* @__PURE__ */ new Set(["options", "rules", "lexer"]);
-  var $n = /* @__PURE__ */ new Set(["options", "block"]);
-  function X(a2, e) {
-    if (Array.isArray(e)) for (let t = 0; t < e.length; t++) a2.push(e[t]);
-    else a2.push(e);
-  }
-  var _e2, _fe_instances, t_fn2, n_fn2, _a3;
-  var fe = (_a3 = class {
-    constructor(...e) {
-      __privateAdd(this, _fe_instances);
-      __privateAdd(this, _e2, 0);
-      __publicField(this, "defaults", ne());
-      __publicField(this, "options", this.setOptions);
-      __publicField(this, "parse", __privateMethod(this, _fe_instances, t_fn2).call(this, true));
-      __publicField(this, "parseInline", __privateMethod(this, _fe_instances, t_fn2).call(this, false));
-      __publicField(this, "Parser", I);
-      __publicField(this, "Renderer", j);
-      __publicField(this, "TextRenderer", F);
-      __publicField(this, "Lexer", _);
-      __publicField(this, "Tokenizer", L);
-      __publicField(this, "Hooks", B);
-      this.use(...e);
-    }
-    walkTokens(e, t) {
-      return this.walkTokensWithExtensions(e, t, this.defaults.extensions);
-    }
-    walkTokensWithExtensions(e, t, n) {
-      let r = [];
-      for (let s of e) switch (X(r, t.call(this, s)), s.type) {
-        case "table": {
-          let i = s;
-          for (let o of i.header) X(r, this.walkTokensWithExtensions(o.tokens, t, n));
-          for (let o of i.rows) for (let l of o) X(r, this.walkTokensWithExtensions(l.tokens, t, n));
-          break;
-        }
-        case "list": {
-          let i = s;
-          X(r, this.walkTokensWithExtensions(i.items, t, n));
-          break;
-        }
-        default: {
-          let i = s, o = n?.childTokens && Object.hasOwn(n.childTokens, i.type) ? n.childTokens[i.type] : void 0;
-          o ? o.forEach((l) => {
-            if (i[l]) {
-              let c = i[l].flat(1 / 0);
-              X(r, this.walkTokensWithExtensions(c, t, n));
-            }
-          }) : i.tokens && X(r, this.walkTokensWithExtensions(i.tokens, t, n));
-        }
-      }
-      return r;
-    }
-    use(...e) {
-      let t = this.defaults.extensions || { renderers: /* @__PURE__ */ Object.create(null), childTokens: /* @__PURE__ */ Object.create(null) };
-      return e.forEach((n) => {
-        let r = { ...n };
-        if (r.async = this.defaults.async || r.async || false, n.extensions && (n.extensions.forEach((s) => {
-          if (!s.name) throw new Error("extension name required");
-          if ("renderer" in s && s.renderer) {
-            let i = s.renderer, o = t.renderers[s.name];
-            o ? t.renderers[s.name] = function(...l) {
-              let c = i.apply(this, l);
-              return c === false && (c = o.apply(this, l)), c;
-            } : t.renderers[s.name] = i;
-          }
-          if ("tokenizer" in s && s.tokenizer) {
-            if (!s.level || s.level !== "block" && s.level !== "inline") throw new Error("extension level must be 'block' or 'inline'");
-            let i = t[s.level];
-            i ? i.unshift(s.tokenizer) : t[s.level] = [s.tokenizer], s.start && (s.level === "block" ? t.startBlock ? t.startBlock.push(s.start) : t.startBlock = [s.start] : s.level === "inline" && (t.startInline ? t.startInline.push(s.start) : t.startInline = [s.start]));
-          }
-          "childTokens" in s && s.childTokens && (t.childTokens[s.name] = s.childTokens);
-        }), r.extensions = t), n.renderer) {
-          let s = this.defaults.renderer || new j(this.defaults);
-          for (let i in n.renderer) {
-            if (!(i in s) || i in Object.prototype) throw new Error(`renderer '${i}' does not exist`);
-            if (In.has(i)) continue;
-            let o = i, l = n.renderer[o];
-            if (l === void 0) continue;
-            let c = s[o];
-            s[o] = (...p) => {
-              let u = l.apply(s, p);
-              return u === false && (u = c.apply(s, p)), u === false ? "" : u ?? "";
-            };
-          }
-          r.renderer = s;
-        }
-        if (n.tokenizer) {
-          let s = this.defaults.tokenizer || new L(this.defaults);
-          for (let i in n.tokenizer) {
-            if (!(i in s) || i in Object.prototype) throw new Error(`tokenizer '${i}' does not exist`);
-            if (Cn.has(i)) continue;
-            let o = i, l = n.tokenizer[o];
-            if (l === void 0) continue;
-            let c = s[o];
-            s[o] = (...p) => {
-              let u = l.apply(s, p);
-              return u === false && (u = c.apply(s, p)), u;
-            };
-          }
-          r.tokenizer = s;
-        }
-        if (n.hooks) {
-          let s = this.defaults.hooks || new B();
-          for (let i in n.hooks) {
-            if (!(i in s) || i in Object.prototype) throw new Error(`hook '${i}' does not exist`);
-            if ($n.has(i)) continue;
-            let o = i, l = n.hooks[o];
-            if (l === void 0) continue;
-            let c = s[o];
-            if (B.passThroughHooks.has(i)) {
-              let p = B.passThroughHooksRespectAsync.has(i);
-              s[o] = function(u) {
-                let x = (this && typeof this == "object" ? "options" in this && this.options ? this : "lexer" in this ? this.lexer?.options?.hooks : void 0 : void 0) ?? s;
-                if (p && x.options.async) return (async () => {
-                  let f = await l.call(x, u);
-                  return c.call(x, f);
-                })();
-                let b = l.call(x, u);
-                return c.call(x, b);
-              };
-            } else s[o] = function(...p) {
-              let u = this && typeof this == "object" && this.options ? this : s;
-              if (u.options.async) return (async () => {
-                let b = await l.apply(u, p);
-                return b === false && (b = await c.apply(u, p)), b;
-              })();
-              let x = l.apply(u, p);
-              return x === false && (x = c.apply(u, p)), x;
-            };
-          }
-          r.hooks = s;
-        }
-        if (n.walkTokens) {
-          let s = this.defaults.walkTokens, i = n.walkTokens;
-          r.walkTokens = function(o) {
-            let l = [];
-            return X(l, i.call(this, o)), s && X(l, s.call(this, o)), l;
-          };
-        }
-        this.defaults = { ...this.defaults, ...r };
-      }), this;
-    }
-    setOptions(e) {
-      return this.defaults = { ...this.defaults, ...e }, this;
-    }
-    lexer(e, t) {
-      return _.lex(e, t ?? this.defaults);
-    }
-    parser(e, t) {
-      return I.parse(e, t ?? this.defaults);
-    }
-  }, _e2 = new WeakMap(), _fe_instances = new WeakSet(), t_fn2 = function(e) {
-    return (n, r) => {
-      let s = { ...r }, i = { ...this.defaults, ...s }, o = __privateMethod(this, _fe_instances, n_fn2).call(this, !!i.silent, !!i.async);
-      if (this.defaults.async === true && s.async === false) return o(new Error("marked(): The async option was set to true by an extension. Remove async: false from the parse options object to return a Promise."));
-      if (typeof n > "u" || n === null) return o(new Error("marked(): input parameter is undefined or null"));
-      if (typeof n != "string") return o(new Error("marked(): input parameter is of type " + Object.prototype.toString.call(n) + ", string expected"));
-      if (i.hooks && ((i.async || __privateGet(this, _e2) || i.hooks !== this.defaults.hooks) && Object.getPrototypeOf(i.hooks) === B.prototype && (i.hooks = Object.assign(Object.create(B.prototype), i.hooks)), i.hooks.options = i, i.hooks.block = e), i.async) return (async () => {
-        let c = i.hooks ? await i.hooks.preprocess(n) : n, u = await (i.hooks ? await i.hooks.provideLexer(e) : e ? _.lex : _.lexInline)(c, i), x = i.hooks ? await i.hooks.processAllTokens(u) : u;
-        i.walkTokens && await Promise.all(this.walkTokensWithExtensions(x, i.walkTokens, i.extensions));
-        let f = await (i.hooks ? await i.hooks.provideParser(e) : e ? I.parse : I.parseInline)(x, i);
-        return i.hooks ? await i.hooks.postprocess(f) : f;
-      })().catch(o);
-      let l = i.hooks;
-      try {
-        l && (__privateWrapper(this, _e2)._++, n = l.preprocess(n));
-        let p = (i.hooks ? i.hooks.provideLexer(e) : e ? _.lex : _.lexInline)(n, i);
-        i.hooks && (p = i.hooks.processAllTokens(p)), i.walkTokens && this.walkTokensWithExtensions(p, i.walkTokens, i.extensions);
-        let x = (i.hooks ? i.hooks.provideParser(e) : e ? I.parse : I.parseInline)(p, i);
-        return i.hooks && (x = i.hooks.postprocess(x)), x;
-      } catch (c) {
-        return o(c);
-      } finally {
-        l && __privateWrapper(this, _e2)._--;
-      }
-    };
-  }, n_fn2 = function(e, t) {
-    return (n) => {
-      let r = n instanceof Error ? n : new Error(String(n)), s = r.message + `
-Please report this to https://github.com/markedjs/marked.`;
-      if (e) {
-        let i = "<p>An error occurred:</p><pre>" + S(s, true) + "</pre>";
-        return t ? Promise.resolve(i) : i;
-      }
-      try {
-        r.message = s;
-      } catch {
-      }
-      if (t) return Promise.reject(r);
-      throw r;
-    };
-  }, _a3);
-  var ee = new fe();
-  function P(a2, e) {
-    return ee.parse(a2, e);
-  }
-  function Ln(a2, e) {
-    return ee.parseInline(a2, e);
-  }
-  P.options = P.setOptions = function(a2) {
-    return ee.setOptions(a2), P.defaults = ee.defaults, Se(P.defaults), P;
-  };
-  P.getDefaults = ne;
-  P.defaults = E;
-  function An(...a2) {
-    return ee.use(...a2), P.defaults = ee.defaults, Se(P.defaults), P;
-  }
-  P.use = An;
-  P.walkTokens = function(a2, e) {
-    return ee.walkTokens(a2, e);
-  };
-  P.parseInline = Ln;
-  P.Parser = I;
-  P.parser = I.parse;
-  P.Renderer = j;
-  P.TextRenderer = F;
-  P.Lexer = _;
-  P.lexer = _.lex;
-  P.Tokenizer = L;
-  P.Hooks = B;
-  P.parse = P;
-  var Tr = P.options;
-  var wr = P.setOptions;
-  var Pr = P.walkTokens;
-  var yr = P.parseInline;
-  var _r = I.parse;
-  var Ir = _.lex;
+  // frontend/node_modules/mdurl/index.mjs
+  var mdurl_exports = {};
+  __export(mdurl_exports, {
+    decode: () => decode_default,
+    encode: () => encode_default,
+    format: () => format,
+    parse: () => parse_default
+  });
 
-  // frontend/src/lib/markdown.ts
-  function escapeHtml(value) {
-    return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  // frontend/node_modules/mdurl/lib/decode.mjs
+  var decodeCache = {};
+  function getDecodeCache(exclude) {
+    let cache = decodeCache[exclude];
+    if (cache) {
+      return cache;
+    }
+    cache = decodeCache[exclude] = [];
+    for (let i = 0; i < 128; i++) {
+      const ch = String.fromCharCode(i);
+      cache.push(ch);
+    }
+    for (let i = 0; i < exclude.length; i++) {
+      const ch = exclude.charCodeAt(i);
+      cache[ch] = "%" + ("0" + ch.toString(16).toUpperCase()).slice(-2);
+    }
+    return cache;
   }
-  var SAFE_URL = /^(?:https?:|mailto:|\/|#)/i;
-  function sanitizeHtml(html) {
-    return html.replace(/\b(?:href|src)\s*=\s*"([^"]*)"/g, (match, url) => {
-      const decoded = url.replace(/&amp;/g, "&");
-      return SAFE_URL.test(decoded) ? match : match.replace(url, "#");
+  function decode(string, exclude) {
+    if (typeof exclude !== "string") {
+      exclude = decode.defaultChars;
+    }
+    const cache = getDecodeCache(exclude);
+    return string.replace(/(%[a-f0-9]{2})+/gi, function(seq) {
+      let result = "";
+      for (let i = 0, l = seq.length; i < l; i += 3) {
+        const b1 = parseInt(seq.slice(i + 1, i + 3), 16);
+        if (b1 < 128) {
+          result += cache[b1];
+          continue;
+        }
+        if ((b1 & 224) === 192 && i + 3 < l) {
+          const b2 = parseInt(seq.slice(i + 4, i + 6), 16);
+          if ((b2 & 192) === 128) {
+            const chr = b1 << 6 & 1984 | b2 & 63;
+            if (chr < 128) {
+              result += "��";
+            } else {
+              result += String.fromCharCode(chr);
+            }
+            i += 3;
+            continue;
+          }
+        }
+        if ((b1 & 240) === 224 && i + 6 < l) {
+          const b2 = parseInt(seq.slice(i + 4, i + 6), 16);
+          const b3 = parseInt(seq.slice(i + 7, i + 9), 16);
+          if ((b2 & 192) === 128 && (b3 & 192) === 128) {
+            const chr = b1 << 12 & 61440 | b2 << 6 & 4032 | b3 & 63;
+            if (chr < 2048 || chr >= 55296 && chr <= 57343) {
+              result += "���";
+            } else {
+              result += String.fromCharCode(chr);
+            }
+            i += 6;
+            continue;
+          }
+        }
+        if ((b1 & 248) === 240 && i + 9 < l) {
+          const b2 = parseInt(seq.slice(i + 4, i + 6), 16);
+          const b3 = parseInt(seq.slice(i + 7, i + 9), 16);
+          const b4 = parseInt(seq.slice(i + 10, i + 12), 16);
+          if ((b2 & 192) === 128 && (b3 & 192) === 128 && (b4 & 192) === 128) {
+            let chr = b1 << 18 & 1835008 | b2 << 12 & 258048 | b3 << 6 & 4032 | b4 & 63;
+            if (chr < 65536 || chr > 1114111) {
+              result += "����";
+            } else {
+              chr -= 65536;
+              result += String.fromCharCode(55296 + (chr >> 10), 56320 + (chr & 1023));
+            }
+            i += 9;
+            continue;
+          }
+        }
+        result += "�";
+      }
+      return result;
     });
   }
-  function splitFences(text) {
-    const parts = text.split("```");
-    return parts.map((segment, index) => ({ code: index % 2 === 1 ? segment : null, segment }));
+  decode.defaultChars = ";/?:@&=+$,#";
+  decode.componentChars = "";
+  var decode_default = decode;
+
+  // frontend/node_modules/mdurl/lib/encode.mjs
+  var encodeCache = {};
+  function getEncodeCache(exclude) {
+    let cache = encodeCache[exclude];
+    if (cache) {
+      return cache;
+    }
+    cache = encodeCache[exclude] = [];
+    for (let i = 0; i < 128; i++) {
+      const ch = String.fromCharCode(i);
+      if (/^[0-9a-z]$/i.test(ch)) {
+        cache.push(ch);
+      } else {
+        cache.push("%" + ("0" + i.toString(16).toUpperCase()).slice(-2));
+      }
+    }
+    for (let i = 0; i < exclude.length; i++) {
+      cache[exclude.charCodeAt(i)] = exclude[i];
+    }
+    return cache;
   }
-  function renderFence(block) {
-    const lines = block.split("\n");
-    const maybeLang = lines[0].trim();
-    const info = /^(?:[\w+#.-]*)$/.test(maybeLang) ? maybeLang : "";
-    const code = info ? lines.slice(1).join("\n") : block;
-    const lang = info ? ` class="language-${escapeHtml(info)}"` : "";
-    return `<pre><code${lang}>${escapeHtml(code)}</code></pre>`;
+  function encode(string, exclude, keepEscaped) {
+    if (typeof exclude !== "string") {
+      keepEscaped = exclude;
+      exclude = encode.defaultChars;
+    }
+    if (typeof keepEscaped === "undefined") {
+      keepEscaped = true;
+    }
+    const cache = getEncodeCache(exclude);
+    let result = "";
+    for (let i = 0, l = string.length; i < l; i++) {
+      const code2 = string.charCodeAt(i);
+      if (keepEscaped && code2 === 37 && i + 2 < l) {
+        if (/^[0-9a-f]{2}$/i.test(string.slice(i + 1, i + 3))) {
+          result += string.slice(i, i + 3);
+          i += 2;
+          continue;
+        }
+      }
+      if (code2 < 128) {
+        result += cache[code2];
+        continue;
+      }
+      if (code2 >= 55296 && code2 <= 57343) {
+        if (code2 >= 55296 && code2 <= 56319 && i + 1 < l) {
+          const nextCode = string.charCodeAt(i + 1);
+          if (nextCode >= 56320 && nextCode <= 57343) {
+            result += encodeURIComponent(string[i] + string[i + 1]);
+            i++;
+            continue;
+          }
+        }
+        result += "%EF%BF%BD";
+        continue;
+      }
+      result += encodeURIComponent(string[i]);
+    }
+    return result;
   }
-  function restoreQuoteMarkers(escaped) {
-    return escaped.replace(/^(\s*)&gt;/gm, "$1>");
+  encode.defaultChars = ";/?:@&=+$,-_.!~*'()#";
+  encode.componentChars = "-_.!~*'()";
+  var encode_default = encode;
+
+  // frontend/node_modules/mdurl/lib/format.mjs
+  function format(url) {
+    let result = "";
+    result += url.protocol || "";
+    result += url.slashes ? "//" : "";
+    result += url.auth ? url.auth + "@" : "";
+    if (url.hostname && url.hostname.indexOf(":") !== -1) {
+      result += "[" + url.hostname + "]";
+    } else {
+      result += url.hostname || "";
+    }
+    result += url.port ? ":" + url.port : "";
+    result += url.pathname || "";
+    result += url.search || "";
+    result += url.hash || "";
+    return result;
   }
-  function renderMarkdownHtml(text) {
-    const segments = splitFences(String(text));
-    const html = segments.map(({ code, segment }) => {
-      if (code !== null) return renderFence(code);
-      const escaped = restoreQuoteMarkers(escapeHtml(segment));
-      return P.parse(escaped, { async: false });
-    }).join("");
-    return sanitizeHtml(html);
+
+  // frontend/node_modules/mdurl/lib/parse.mjs
+  function Url() {
+    this.protocol = null;
+    this.slashes = null;
+    this.auth = null;
+    this.port = null;
+    this.hostname = null;
+    this.hash = null;
+    this.search = null;
+    this.pathname = null;
   }
-  function renderMarkdown(text) {
-    return `<div class="markdown">${renderMarkdownHtml(text)}</div>`;
+  var protocolPattern = /^([a-z0-9.+-]+:)/i;
+  var portPattern = /:[0-9]*$/;
+  var simplePathPattern = /^(\/\/?(?!\/)[^\?\s]*)(\?[^\s]*)?$/;
+  var delims = ["<", ">", '"', "`", " ", "\r", "\n", "	"];
+  var unwise = ["{", "}", "|", "\\", "^", "`"].concat(delims);
+  var autoEscape = ["'"].concat(unwise);
+  var nonHostChars = ["%", "/", "?", ";", "#"].concat(autoEscape);
+  var hostEndingChars = ["/", "?", "#"];
+  var hostnameMaxLen = 255;
+  var hostnamePartPattern = /^[+a-z0-9A-Z_-]{0,63}$/;
+  var hostnamePartStart = /^([+a-z0-9A-Z_-]{0,63})(.*)$/;
+  var hostlessProtocol = {
+    javascript: true,
+    "javascript:": true
+  };
+  var slashedProtocol = {
+    http: true,
+    https: true,
+    ftp: true,
+    gopher: true,
+    file: true,
+    "http:": true,
+    "https:": true,
+    "ftp:": true,
+    "gopher:": true,
+    "file:": true
+  };
+  function urlParse(url, slashesDenoteHost) {
+    if (url && url instanceof Url) return url;
+    const u = new Url();
+    u.parse(url, slashesDenoteHost);
+    return u;
+  }
+  Url.prototype.parse = function(url, slashesDenoteHost) {
+    let lowerProto, hec, slashes;
+    let rest = url;
+    rest = rest.trim();
+    if (!slashesDenoteHost && url.split("#").length === 1) {
+      const simplePath = simplePathPattern.exec(rest);
+      if (simplePath) {
+        this.pathname = simplePath[1];
+        if (simplePath[2]) {
+          this.search = simplePath[2];
+        }
+        return this;
+      }
+    }
+    let proto = protocolPattern.exec(rest);
+    if (proto) {
+      proto = proto[0];
+      lowerProto = proto.toLowerCase();
+      this.protocol = proto;
+      rest = rest.substr(proto.length);
+    }
+    if (slashesDenoteHost || proto || rest.match(/^\/\/[^@\/]+@[^@\/]+/)) {
+      slashes = rest.substr(0, 2) === "//";
+      if (slashes && !(proto && hostlessProtocol[proto])) {
+        rest = rest.substr(2);
+        this.slashes = true;
+      }
+    }
+    if (!hostlessProtocol[proto] && (slashes || proto && !slashedProtocol[proto])) {
+      let hostEnd = -1;
+      for (let i = 0; i < hostEndingChars.length; i++) {
+        hec = rest.indexOf(hostEndingChars[i]);
+        if (hec !== -1 && (hostEnd === -1 || hec < hostEnd)) {
+          hostEnd = hec;
+        }
+      }
+      let auth, atSign;
+      if (hostEnd === -1) {
+        atSign = rest.lastIndexOf("@");
+      } else {
+        atSign = rest.lastIndexOf("@", hostEnd);
+      }
+      if (atSign !== -1) {
+        auth = rest.slice(0, atSign);
+        rest = rest.slice(atSign + 1);
+        this.auth = auth;
+      }
+      hostEnd = -1;
+      for (let i = 0; i < nonHostChars.length; i++) {
+        hec = rest.indexOf(nonHostChars[i]);
+        if (hec !== -1 && (hostEnd === -1 || hec < hostEnd)) {
+          hostEnd = hec;
+        }
+      }
+      if (hostEnd === -1) {
+        hostEnd = rest.length;
+      }
+      if (rest[hostEnd - 1] === ":") {
+        hostEnd--;
+      }
+      const host = rest.slice(0, hostEnd);
+      rest = rest.slice(hostEnd);
+      this.parseHost(host);
+      this.hostname = this.hostname || "";
+      const ipv6Hostname = this.hostname[0] === "[" && this.hostname[this.hostname.length - 1] === "]";
+      if (!ipv6Hostname) {
+        const hostparts = this.hostname.split(/\./);
+        for (let i = 0, l = hostparts.length; i < l; i++) {
+          const part = hostparts[i];
+          if (!part) {
+            continue;
+          }
+          if (!part.match(hostnamePartPattern)) {
+            let newpart = "";
+            for (let j = 0, k = part.length; j < k; j++) {
+              if (part.charCodeAt(j) > 127) {
+                newpart += "x";
+              } else {
+                newpart += part[j];
+              }
+            }
+            if (!newpart.match(hostnamePartPattern)) {
+              const validParts = hostparts.slice(0, i);
+              const notHost = hostparts.slice(i + 1);
+              const bit = part.match(hostnamePartStart);
+              if (bit) {
+                validParts.push(bit[1]);
+                notHost.unshift(bit[2]);
+              }
+              if (notHost.length) {
+                rest = notHost.join(".") + rest;
+              }
+              this.hostname = validParts.join(".");
+              break;
+            }
+          }
+        }
+      }
+      if (this.hostname.length > hostnameMaxLen) {
+        this.hostname = "";
+      }
+      if (ipv6Hostname) {
+        this.hostname = this.hostname.substr(1, this.hostname.length - 2);
+      }
+    }
+    const hash = rest.indexOf("#");
+    if (hash !== -1) {
+      this.hash = rest.substr(hash);
+      rest = rest.slice(0, hash);
+    }
+    const qm = rest.indexOf("?");
+    if (qm !== -1) {
+      this.search = rest.substr(qm);
+      rest = rest.slice(0, qm);
+    }
+    if (rest) {
+      this.pathname = rest;
+    }
+    if (slashedProtocol[lowerProto] && this.hostname && !this.pathname) {
+      this.pathname = "";
+    }
+    return this;
+  };
+  Url.prototype.parseHost = function(host) {
+    let port = portPattern.exec(host);
+    if (port) {
+      port = port[0];
+      if (port !== ":") {
+        this.port = port.substr(1);
+      }
+      host = host.substr(0, host.length - port.length);
+    }
+    if (host) {
+      this.hostname = host;
+    }
+  };
+  var parse_default = urlParse;
+
+  // frontend/node_modules/uc.micro/build/index.mjs
+  var build_exports = {};
+  __export(build_exports, {
+    Any: () => Any,
+    Cc: () => Cc,
+    Cf: () => Cf,
+    P: () => P,
+    S: () => S,
+    Z: () => Z
+  });
+  var Any = /[\0-\uD7FF\uE000-\uFFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:[^\uD800-\uDBFF]|^)[\uDC00-\uDFFF]/;
+  var Cc = /[\0-\x1F\x7F-\x9F]/;
+  var Cf = /[\xAD\u0600-\u0605\u061C\u06DD\u070F\u0890\u0891\u08E2\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB]|\uD804[\uDCBD\uDCCD]|\uD80D[\uDC30-\uDC3F]|\uD82F[\uDCA0-\uDCA3]|\uD834[\uDD73-\uDD7A]|\uDB40[\uDC01\uDC20-\uDC7F]/;
+  var P = /[!-#%-\*,-\/:;\?@\[-\]_\{\}\xA1\xA7\xAB\xB6\xB7\xBB\xBF\u037E\u0387\u055A-\u055F\u0589\u058A\u05BE\u05C0\u05C3\u05C6\u05F3\u05F4\u0609\u060A\u060C\u060D\u061B\u061D-\u061F\u066A-\u066D\u06D4\u0700-\u070D\u07F7-\u07F9\u0830-\u083E\u085E\u0964\u0965\u0970\u09FD\u0A76\u0AF0\u0C77\u0C84\u0DF4\u0E4F\u0E5A\u0E5B\u0F04-\u0F12\u0F14\u0F3A-\u0F3D\u0F85\u0FD0-\u0FD4\u0FD9\u0FDA\u104A-\u104F\u10FB\u1360-\u1368\u1400\u166E\u169B\u169C\u16EB-\u16ED\u1735\u1736\u17D4-\u17D6\u17D8-\u17DA\u1800-\u180A\u1944\u1945\u1A1E\u1A1F\u1AA0-\u1AA6\u1AA8-\u1AAD\u1B4E\u1B4F\u1B5A-\u1B60\u1B7D-\u1B7F\u1BFC-\u1BFF\u1C3B-\u1C3F\u1C7E\u1C7F\u1CC0-\u1CC7\u1CD3\u2010-\u2027\u2030-\u2043\u2045-\u2051\u2053-\u205E\u207D\u207E\u208D\u208E\u2308-\u230B\u2329\u232A\u2768-\u2775\u27C5\u27C6\u27E6-\u27EF\u2983-\u2998\u29D8-\u29DB\u29FC\u29FD\u2CF9-\u2CFC\u2CFE\u2CFF\u2D70\u2E00-\u2E2E\u2E30-\u2E4F\u2E52-\u2E5D\u3001-\u3003\u3008-\u3011\u3014-\u301F\u3030\u303D\u30A0\u30FB\uA4FE\uA4FF\uA60D-\uA60F\uA673\uA67E\uA6F2-\uA6F7\uA874-\uA877\uA8CE\uA8CF\uA8F8-\uA8FA\uA8FC\uA92E\uA92F\uA95F\uA9C1-\uA9CD\uA9DE\uA9DF\uAA5C-\uAA5F\uAADE\uAADF\uAAF0\uAAF1\uABEB\uFD3E\uFD3F\uFE10-\uFE19\uFE30-\uFE52\uFE54-\uFE61\uFE63\uFE68\uFE6A\uFE6B\uFF01-\uFF03\uFF05-\uFF0A\uFF0C-\uFF0F\uFF1A\uFF1B\uFF1F\uFF20\uFF3B-\uFF3D\uFF3F\uFF5B\uFF5D\uFF5F-\uFF65]|\uD800[\uDD00-\uDD02\uDF9F\uDFD0]|\uD801\uDD6F|\uD802[\uDC57\uDD1F\uDD3F\uDE50-\uDE58\uDE7F\uDEF0-\uDEF6\uDF39-\uDF3F\uDF99-\uDF9C]|\uD803[\uDD6E\uDEAD\uDED0\uDF55-\uDF59\uDF86-\uDF89]|\uD804[\uDC47-\uDC4D\uDCBB\uDCBC\uDCBE-\uDCC1\uDD40-\uDD43\uDD74\uDD75\uDDC5-\uDDC8\uDDCD\uDDDB\uDDDD-\uDDDF\uDE38-\uDE3D\uDEA9\uDFD4\uDFD5\uDFD7\uDFD8]|\uD805[\uDC4B-\uDC4F\uDC5A\uDC5B\uDC5D\uDCC6\uDDC1-\uDDD7\uDE41-\uDE43\uDE60-\uDE6C\uDEB9\uDF3C-\uDF3E]|\uD806[\uDC3B\uDD44-\uDD46\uDDE2\uDE3F-\uDE46\uDE9A-\uDE9C\uDE9E-\uDEA2\uDF00-\uDF09\uDFE1]|\uD807[\uDC41-\uDC45\uDC70\uDC71\uDEF7\uDEF8\uDF43-\uDF4F\uDFFF]|\uD809[\uDC70-\uDC74]|\uD80B[\uDFF1\uDFF2]|\uD81A[\uDE6E\uDE6F\uDEF5\uDF37-\uDF3B\uDF44]|\uD81B[\uDD6D-\uDD6F\uDE97-\uDE9A\uDFE2]|\uD82F\uDC9F|\uD836[\uDE87-\uDE8B]|\uD839\uDDFF|\uD83A[\uDD5E\uDD5F]/;
+  var S = /[\$\+<->\^`\|~\xA2-\xA6\xA8\xA9\xAC\xAE-\xB1\xB4\xB8\xD7\xF7\u02C2-\u02C5\u02D2-\u02DF\u02E5-\u02EB\u02ED\u02EF-\u02FF\u0375\u0384\u0385\u03F6\u0482\u058D-\u058F\u0606-\u0608\u060B\u060E\u060F\u06DE\u06E9\u06FD\u06FE\u07F6\u07FE\u07FF\u0888\u09F2\u09F3\u09FA\u09FB\u0AF1\u0B70\u0BF3-\u0BFA\u0C7F\u0D4F\u0D79\u0E3F\u0F01-\u0F03\u0F13\u0F15-\u0F17\u0F1A-\u0F1F\u0F34\u0F36\u0F38\u0FBE-\u0FC5\u0FC7-\u0FCC\u0FCE\u0FCF\u0FD5-\u0FD8\u109E\u109F\u1390-\u1399\u166D\u17DB\u1940\u19DE-\u19FF\u1B61-\u1B6A\u1B74-\u1B7C\u1FBD\u1FBF-\u1FC1\u1FCD-\u1FCF\u1FDD-\u1FDF\u1FED-\u1FEF\u1FFD\u1FFE\u2044\u2052\u207A-\u207C\u208A-\u208C\u20A0-\u20C1\u2100\u2101\u2103-\u2106\u2108\u2109\u2114\u2116-\u2118\u211E-\u2123\u2125\u2127\u2129\u212E\u213A\u213B\u2140-\u2144\u214A-\u214D\u214F\u218A\u218B\u2190-\u2307\u230C-\u2328\u232B-\u2429\u2440-\u244A\u249C-\u24E9\u2500-\u2767\u2794-\u27C4\u27C7-\u27E5\u27F0-\u2982\u2999-\u29D7\u29DC-\u29FB\u29FE-\u2B73\u2B76-\u2BFF\u2CE5-\u2CEA\u2E50\u2E51\u2E80-\u2E99\u2E9B-\u2EF3\u2F00-\u2FD5\u2FF0-\u2FFF\u3004\u3012\u3013\u3020\u3036\u3037\u303E\u303F\u309B\u309C\u3190\u3191\u3196-\u319F\u31C0-\u31E5\u31EF\u3200-\u321E\u322A-\u3247\u3250\u3260-\u327F\u328A-\u32B0\u32C0-\u33FF\u4DC0-\u4DFF\uA490-\uA4C6\uA700-\uA716\uA720\uA721\uA789\uA78A\uA828-\uA82B\uA836-\uA839\uAA77-\uAA79\uAB5B\uAB6A\uAB6B\uFB29\uFBB2-\uFBD2\uFD40-\uFD4F\uFD90\uFD91\uFDC8-\uFDCF\uFDFC-\uFDFF\uFE62\uFE64-\uFE66\uFE69\uFF04\uFF0B\uFF1C-\uFF1E\uFF3E\uFF40\uFF5C\uFF5E\uFFE0-\uFFE6\uFFE8-\uFFEE\uFFFC\uFFFD]|\uD800[\uDD37-\uDD3F\uDD79-\uDD89\uDD8C-\uDD8E\uDD90-\uDD9C\uDDA0\uDDD0-\uDDFC]|\uD802[\uDC77\uDC78\uDEC8]|\uD803[\uDD8E\uDD8F\uDED1-\uDED8]|\uD805\uDF3F|\uD807[\uDFD5-\uDFF1]|\uD81A[\uDF3C-\uDF3F\uDF45]|\uD82F\uDC9C|\uD833[\uDC00-\uDCEF\uDCFA-\uDCFC\uDD00-\uDEB3\uDEBA-\uDED0\uDEE0-\uDEF0\uDF50-\uDFC3]|\uD834[\uDC00-\uDCF5\uDD00-\uDD26\uDD29-\uDD64\uDD6A-\uDD6C\uDD83\uDD84\uDD8C-\uDDA9\uDDAE-\uDDEA\uDE00-\uDE41\uDE45\uDF00-\uDF56]|\uD835[\uDEC1\uDEDB\uDEFB\uDF15\uDF35\uDF4F\uDF6F\uDF89\uDFA9\uDFC3]|\uD836[\uDC00-\uDDFF\uDE37-\uDE3A\uDE6D-\uDE74\uDE76-\uDE83\uDE85\uDE86]|\uD838[\uDD4F\uDEFF]|\uD83B[\uDCAC\uDCB0\uDD2E\uDEF0\uDEF1]|\uD83C[\uDC00-\uDC2B\uDC30-\uDC93\uDCA0-\uDCAE\uDCB1-\uDCBF\uDCC1-\uDCCF\uDCD1-\uDCF5\uDD0D-\uDDAD\uDDE6-\uDE02\uDE10-\uDE3B\uDE40-\uDE48\uDE50\uDE51\uDE60-\uDE65\uDF00-\uDFFF]|\uD83D[\uDC00-\uDED8\uDEDC-\uDEEC\uDEF0-\uDEFC\uDF00-\uDFD9\uDFE0-\uDFEB\uDFF0]|\uD83E[\uDC00-\uDC0B\uDC10-\uDC47\uDC50-\uDC59\uDC60-\uDC87\uDC90-\uDCAD\uDCB0-\uDCBB\uDCC0\uDCC1\uDCD0-\uDCD8\uDD00-\uDE57\uDE60-\uDE6D\uDE70-\uDE7C\uDE80-\uDE8A\uDE8E-\uDEC6\uDEC8\uDECD-\uDEDC\uDEDF-\uDEEA\uDEEF-\uDEF8\uDF00-\uDF92\uDF94-\uDFEF\uDFFA]/;
+  var Z = /[ \xA0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/;
+
+  // frontend/node_modules/entities/dist/decode-codepoint.js
+  var c1 = [
+    8364,
+    0,
+    8218,
+    402,
+    8222,
+    8230,
+    8224,
+    8225,
+    710,
+    8240,
+    352,
+    8249,
+    338,
+    0,
+    381,
+    0,
+    0,
+    8216,
+    8217,
+    8220,
+    8221,
+    8226,
+    8211,
+    8212,
+    732,
+    8482,
+    353,
+    8250,
+    339,
+    0,
+    382,
+    376
+  ];
+  function isInvalidCodePoint(codePoint) {
+    return codePoint === 0 || codePoint >= 55296 && codePoint <= 57343 || codePoint > 1114111;
+  }
+  function replaceCodePoint(codePoint) {
+    if (isInvalidCodePoint(codePoint)) {
+      return 65533;
+    }
+    if (codePoint >= 128 && codePoint <= 159) {
+      return c1[codePoint - 128] || codePoint;
+    }
+    return codePoint;
+  }
+  function codePointToString(codePoint) {
+    return codePoint - 1 >>> 0 < 127 || codePoint - 160 >>> 0 < 55136 ? String.fromCharCode(codePoint) : String.fromCodePoint(replaceCodePoint(codePoint));
+  }
+
+  // frontend/node_modules/entities/dist/internal/decode-shared.js
+  var BASE91_INVERSE = /* @__PURE__ */ (() => {
+    const table2 = new Uint8Array(127);
+    let code2 = 0;
+    for (let char = 33; char <= 126; char++) {
+      if (char !== 34 && char !== 36 && char !== 92) {
+        table2[char] = code2++;
+      }
+    }
+    return table2;
+  })();
+  function decodeTrieDict(input, resultLength, atomCount, dict1AtomCount, ngramCount, dictSize) {
+    const base2 = 91;
+    const inputLength = input.length;
+    const twoCharBias = dictSize * (base2 - 1);
+    let pos = 0;
+    const readSlotCode = () => {
+      const c12 = BASE91_INVERSE[input.charCodeAt(pos++)];
+      return c12 < dictSize ? c12 : c12 * base2 - twoCharBias + BASE91_INVERSE[input.charCodeAt(pos++)];
+    };
+    const dict2AtomCount = atomCount - dict1AtomCount;
+    const slotCount = atomCount + ngramCount;
+    const single = new Int32Array(slotCount);
+    single.fill(-1, dict1AtomCount, dictSize);
+    single.fill(-1, dictSize + dict2AtomCount, slotCount);
+    const start = new Int32Array(slotCount);
+    const length = new Int32Array(slotCount);
+    function decodeDelta(count, off) {
+      let previous = 0;
+      let slot = off;
+      const end = off + count;
+      while (slot < end) {
+        const code2 = BASE91_INVERSE[input.charCodeAt(pos++)];
+        if (code2 < 89) {
+          previous += code2;
+          single[slot++] = previous;
+        } else if (code2 === 89) {
+          let runLength = BASE91_INVERSE[input.charCodeAt(pos++)] + 2;
+          while (runLength--)
+            single[slot++] = ++previous;
+        } else {
+          const next = BASE91_INVERSE[input.charCodeAt(pos++)];
+          previous += 89 + // eslint-disable-next-line unicorn/prefer-minimal-ternary -- branches read a different number of side-effecting input bytes
+          (next < 90 ? next * base2 + BASE91_INVERSE[input.charCodeAt(pos++)] : BASE91_INVERSE[input.charCodeAt(pos++)] * 8281 + BASE91_INVERSE[input.charCodeAt(pos++)] * base2 + BASE91_INVERSE[input.charCodeAt(pos++)]);
+          single[slot++] = previous;
+        }
+      }
+    }
+    decodeDelta(dict1AtomCount, 0);
+    decodeDelta(dict2AtomCount, dictSize);
+    const references = new Int32Array(ngramCount * 2);
+    let poolSize = 0;
+    let ngramIndex = 0;
+    function readNgramReferences(count, startSlot) {
+      for (let index = 0; index < count; index++) {
+        const slot = startSlot + index;
+        const a = readSlotCode();
+        const b = readSlotCode();
+        references[ngramIndex * 2] = a;
+        references[ngramIndex * 2 + 1] = b;
+        ngramIndex += 1;
+        start[slot] = poolSize;
+        const entryLength = (single[a] < 0 ? length[a] : 1) + (single[b] < 0 ? length[b] : 1);
+        length[slot] = entryLength;
+        poolSize += entryLength;
+      }
+    }
+    readNgramReferences(ngramCount - dictSize + dict1AtomCount, dictSize + dict2AtomCount);
+    readNgramReferences(dictSize - dict1AtomCount, dict1AtomCount);
+    const pool = new Uint16Array(poolSize);
+    let write = 0;
+    for (let index = 0; index < ngramIndex; index++) {
+      for (let half = 0; half < 2; half++) {
+        const source = references[index * 2 + half];
+        const value = single[source];
+        if (value < 0) {
+          let read = start[source];
+          const readEnd = read + length[source];
+          while (read < readEnd)
+            pool[write++] = pool[read++];
+        } else {
+          pool[write++] = value;
+        }
+      }
+    }
+    const out = new Uint16Array(resultLength);
+    let outIndex = 0;
+    while (pos < inputLength) {
+      let slot = BASE91_INVERSE[input.charCodeAt(pos++)];
+      if (slot >= dictSize) {
+        slot = slot * base2 - twoCharBias + BASE91_INVERSE[input.charCodeAt(pos++)];
+      }
+      const value = single[slot];
+      if (value < 0) {
+        let read = start[slot];
+        const readEnd = read + length[slot];
+        while (read < readEnd)
+          out[outIndex++] = pool[read++];
+      } else {
+        out[outIndex++] = value;
+      }
+    }
+    return out;
+  }
+
+  // frontend/node_modules/entities/dist/generated/decode-data-html.js
+  var htmlDecodeTree = /* @__PURE__ */ decodeTrieDict("!}.&u%}'&}*'~!6*)%&,~!J~!J~%L~y<~!R,~~%Lu~~#GD~~#|)1#%}^%}2%+#.##%##%}&%##%'#%##&%#%#'%#&#%#&#'#%%#&#%##%#)%''%&%#%#'%#%%#%%}%%%#%#&(23#%%#&-%0%('1#(##%#'##+%'*.:1}#%#6-+(%'%%#%%%}#L'2351&('%}&/N'(0(/*-%(%%}#'+&T%7.2}#&%&#%#36/5##%&%%#&#%%#))2%%##%&&'0~!#*+&'%1~!%).'3q?&%'1~!.##%6(~!+%%%(Gw'rT~!E#<nA%#jZ~!H%(~!42##~!*31&~!G%U~#)5~#`3~!J~!Z~%]~%Y~%C~!q~!u~#kz~%#~!6'~!D~!U~!?~#T~!c%~!G#'~%7|~!G~!J~!G&~#pb~(Df}#%}*&}#%##%##%##&#-}&'#'&%#.++}%mI,#,@&(}*%}*'%&##&#%##%}&0}#.},U},%}+%}&%}#%##&}B%(}(%}+%)})%##%#&}&%##%&}<%}>%#%&}*%}(%}9%}/%})%}*%}*%}?&}&%}3%}&*#%})%#%#)}#&#-#+*%E%%'%'#%}#*V##&##I}#&&##%&%#&&Qf%%))w/0+&%#(#.%-''''++++7}>%4'',##1,#%#&%##&#'##&#*#9)%&%}#*}%,#+P(%A&%#'&##wSD',9E00#y#@}(+}&%&>~!#~!X}#*}(&&}(&}(,%}%&#+&}#&}I%#%}%)#(},'%#*}4%%#%}(''}#/##(##),%-##%%)#&}(.}&%#&}%%}*&#%},&&}&%}#%*'#%})%}D&}&%}-&}6&#&}-,%}#%})-(~+`~,=?~I9'9%~!,#%})%})%}@%}?%}(~!?~#<~#pP~#BG~#=1#%K+~#?#~%;)~#A~#mF1~#A'~'X%'~#lR~#N~'N~#r~#m#-~#i'?%#'%~#B%##%,%#~#_%#0%~#]732~,w~2+#:&#%&'0%&>%}#>##F+)#%&&#(+_}4&}-%}(&}@&}O7Fdf0@+/v4}&WU##&/0#&'('B#%}.%}'+#%}#%%&#&%#%##+#&#)#6#'#.},%}c%},%#%##%&#&%#&~#>'*-.%##%##%}#%%}%'~#)D1}#%*&~#_%%'(~#S2%'.}#~#=##*'*-%}&'%'##&&~'E%.#&~#M4}%%##&'%#~#O1##%&#'+~#<B%##%%'%+~#;#@%}#&%#&&%#(~#H1}'%'##&&~#?A}&'~#D#%32}'&&&&~#[}'(#%}'~#;C})&}%%#%~#=&%,3}%'(#%%~#^'#&&)#%'~#Y%-~#d-%'~#^%%&#&&&}#~#b~2t*&'~&(~&@~0%~e~3}%*''0})&}+~!9##-}#%-hD*)1fC#%/&/fB#40~!+#)*4~!+~!K'&:~!/*7~!.#~!H~!L':~%x&~!H#~!*~%1~!I#~!+A~#p'~!F~~#-#~,,(~.Z~!V~%;'B'mq-W~!N~%I%#&&#&}#%},%%}'%}+X#%}#&}(%}'%}<%}#%}%%'}'%}:~![)9@~%>~#UA%-%##&~!C%~!-.9:~!1~!-^2/:a~!y,D*J#-5)/4~%23,~#G~!L1~!0X3`~!2+~!!0-~&E~!W~!o,>Y&]~%cZx_&~#O*9#A#'#+I'%#)~!0B*-5A+-((F&*M#)(-7-5+'-3a5Vi~!Y~!?+[)%3),ERHm~!+:D,VG.+)?fB%%*(%)'(#&80%1'8`K8?`+'Z#&O&'H5#*9)A%%5&3))0%39+.*7#()&&*=4@**L)<'_&*+..;(#*+)./&0#3)%')-8(4ixD(&.}%,('aI:,)%,k2231T)I'#/-W7,/'Q#.'Y24+h')37</31&83##&0#),H(?'&?/1##%#&&#%''-%&&&#(&''&#.-'%#%%(,')*'&#&#'##%(%(#%('#&##%%%%('%#%#%%#%#&%##h>w+v<ayvyvcg.uuhKr}g/v|g>u9i[~>g5uI~=RvdwEg;v/g;uk!!TTSx]@RT!U!#!@VBRUU!'UTe-d0c`e&gSdicedFcrdTaqb.kYcAohdYd@a3e+d}dMdtd.aJ#bqcK`dle/e.e'dwdPdodddjbEb}ogd^ofdpduc6j?l%d{drdqc)d7bacOdQ%T#Y)X.sR[yH>6Vyv3[xwLu>vo'!*.[yBacahoj>6Rew3[xqdZa#!a&#^(X-[yG>6Vyu3[xvg3sEr|g.u/Ri9db0T#^(Xa)!-[y;>6Vylg4wKs{JwNZt3@3r=c4Z([xlg;wKt!cpq's@v7A'*a(a+!-a#[y<3Dt?3Dt'>6Vym3[xmg9rxsNJwLZt4~?r?db1T#`-!(Xa,!0[yS>6Vz%NuQs.g4wKtnJwNZtS@3r>c4Z([y%g;wKtrdga8!a(!#&T*Y-Xa#!a0<or[yc3Dtq>6Vz43[y3JwNZtf@3s!Ju}!%Dti:pm3c_%X#tjB5pkd6q!r]u?voC'*-a.a2!0a&a+[yI3DtI3Ds~3DtH>6Vyw3[xx;:s#~<5pKJwNZtE@3r~d`a)!a2T#a.(!+U.X1[yT3Dt`3Dtv>6Vz&3[y&g9rxwzcxstPu.<rAJwLZtT~?r@dZa%!a.&^*Za(/Reu[ya>6Vz23[y1g3sEr}wkg{NuQRg{ci(U#5@b`~,cg#U(2WnH5wugcRh7dX#T(Y,a'Ta!!a,[yZ<]mj>6Vz,3[y+Pv#5ReZKu+=,%!H}7ABwkaS?Rh:BcW(X#<]mrj:ubv/ARekdg%!(!a.*Ta(Y.X1!#sP>Rl*Dt6[y>>6Vyo3Wf*jOvuumvuRgRJuq*!:9<B@bX~3jVv&v@s@5Re[d/rQt{uAvo&a&a*)a2!,0Wf!3Dt0=Bs'>6Re}3[xy~<5s%JwJZt1~Gs)c;&!#2sJkNuXvzq7rxu,Re8dka4!a8(aEZ+a@Y.X1Xa)[yd=Bs(3DtP>6Vz53[y4cX#X&Re:avRe9~<5s&JwJZtQ~Gs*i^rzvdRg+Jv{%!2sbB@bX}kdga,!Za?&^*T1/!a'Dt+[y6>6Vyf3Wf%g/u;s4hGu6?Rh-JvZ,!c%#&RoX54Rivj7uyvf8RgTKvZB%*!2sGh<vu5Rgq<=C::9bb~#dZ#T&Ta6Y.X*Dt>[y93Wf)coZ(T,6VyifluvRgC@95@B@bX~/hFu34cC#T,k/unq8w8Q5RkUklwQuzunq8w8Q5Rk8d/rJu?v8w9)-&!a0a;a&aIWejg3sEr/h1s<DtDJvyZqY5aws3Jvy!&Wei~Hr1:au5@Bag>23E~5c:Z&bX};kKv?w&unuVu5Rjc;>bs)#~@:Rh.=ay<a]C;b`}Vd6s/t{uAvoaxa()!a,a7%-a#a2Dt,[yF2Wo[>6Vyt3[xuNuPRi&NuPwpi#RoWh?vf8Ri%Jv]!%Ri:KvxD!.'2WeAjZu`q9rxu,Re7woeAg-unLq(qA_/*2Wg_g3u5q^9:4E}/jTrxrzv=Wkkd~0UX#^^Xa-a1a5T&a=U1a'*aEa]!a*aPaA-adok[y54Rn>;:p3~Dp5g9rpsFNvZqjg3uJp4~<5p0Pw;5qlJwNZt*@3p1Pw:5p/Ou!5p2JvG'!6Vye=<qnJvh_[xhg3v,Rh3kOwOw-sDuev/Re^dha[a%!%!a+#Ta7)-5TaCaO!aka!a)sf[yb2>Rl!9ARiq5E}Qg=ucRkBE|oJrJ_@Wk~@Wk{JrJ_@Wk|@WkyJrJ_@Wk}@WkzJvO_[y2g-vMRmiKuYC!)&>Ri;>Ri<@3RkNc](X#@9Rk=g5vuRmhKvDB!+'=]meg3u4Rmgd)#Y'Vz3CARmfd`a+!%T'!+#Ta1Ta6TaM-sTDt9[yA9sYd'%Y#s[[xpj:ueunaXRgEjRq,v-vuqdd2'`#6Rev<32@5>:2<E}5xIo9a*X#Y(;5RePJvD_g>vyRgNj8w)v8<wggs:RgXiZt|vjx,hSq3ah!-(~@:Ro/Ou!5RhWj^v(pyw8unRhUdx-UY#^Ua.a3a70!)%UX1TaDa)'omRiRRhE[y:3Dsz=Br,>6Vyj3[xkg6ruwjcqsrPw;5r*Ku]D'Zt-@3r(~?r.i[vwv]dU1a--U#`a4(g/vsRhPOu!5RhLj:rmu9Wo!~@:wdh@g/vsRiTjXuvvNr}:RhBj^v(pyw8unRn]dz1UYa'a+^Y(!aETZalaRY.Ta?a4[yDJw1!#qLsW>6Vyrfzq-pLflpwRe|Js>%!Dt@3Dt&Jvy_[xs~HrnjMuwpsw'RecKu+D#'!t<~Grl~?rjg5u-x,gwp{ah!-(~@:Rg~Ou!5Rh'jXuvvNr}:Rh#cW#X/c;&!#2sLi[v7u7RgpJv)(!iLrxu,Re6j7v@s@5Se[e7d`aW!Za(a`T.a#!a3!&aDa-!9)Dt_=6s+3[x~~DR|h~DS6avhGun5RkZj3w)v-]mkKunB!&*]kb97R|i<ARk<c:Z(6Vy}Juh'!wziMRoS:F|vkLuauJv5vtvQRh1d='T+Y#VyO~DR|jcF#T'7R|g97R|kJv3'!ay<Rj,Jvh&!:ReXcsa6*a+#a#_aIRf9aLRf?c,Z&Rf5Rf7c.Z&Rf;Rf>cQ#%T'p-Rf8Rf=ct#%'(*!,p,Rf4p+Rf6Rf:Rf<d~'Ua%U*^UYa(!a,-!#a4YaTalaEX0a8a<Weo3Dt/3Dsx=Br93Wen~Dr;~<5p<JwNZt2@3p=Pw:5p;Ou!5r3c7&!#:p>3Ds}KvGB)_6Vyk2sM=<r7x'eovA(!hFu1ARf}cV#X&@r5j6rvwQa^Rf3c=Za'wkghJv__g;unRggA53B9=b^}%j6uduo5Jq;!(hIv%2Re`Ou4ARe_e%a#^^^Xa&!a*a2!&a6YaP!*ad!#a:aE/5Rn?[y@>6Vyp;:pE~DrY~<5pBJwNZt8@3pCh=rt3rWPw:5pAJup_[xoNuPpF9c!#'45pD5ARn)d8#X'X*3@rU72s]h>v<<sSjJpqvewOJq/(!hNw'5ReBk0s2u3w/w'5ReE5@Jq.!a+JQ!&WeU23d(#Y&RjG5]jBk!u7w&u0udARjEe#+^^^Ub#!a2/a`Z(agT1!a-a;|@TaG!aS[yV=Re~fow'RguNuPRe?bz#'>RoUWeL>:Cbb|?JwPZtVg6ruRmzJvD'!6Vz(g/vmRh~Jvy_[y(g9voRgyx*cy(#2>Ri2B9b]~9kIw9u7rluJu3Rg]dI#a%UY'@=p%CAx.gQZ&RhwwygtRm{x5g_Z'+ABqR9Woa=Bp&dV#^*Xa'!&@o{g4v]Rk;Jv{!%Rk[wkkiA5RkiwwfUB=x,fUuqC&*!>RfTg8v0RfV~ARfSd;rJsAuAv9wR'ae+/aO!a@aza/a#[yQ@Wg!2Wemg3sEr0JvB_g>uvReWg2v+Re=KupB_+[y!2AbY~-~Hr2AJwD!(h<~El>h<~El?Kun@+_:9b`}Kg-v/Ri3g;vtwyk_9]k_d=&T#*U.6qh@Ab`|K9:H|CJv[!&3Dtex'fDwC%!Rf[9WlMd[(^X,!a%Z06Vz!@WgBg=v~Rgvg,QRe@awd,#Y+jTv|Q~EfWj]uNr|~FRfXdy#Y&^Ua%!aO.!(a)Ua;=!a@aKap!a-,a!Ta]a[rSa]p?[y82sK=Bq~;:p:~<5p8Pw:5p7d'#Y'Wf(;RnRi[u4w&RgJJvG'!6Vyh=<r#ijuuv/sIKuYD'ZtG@3p9~Gr&d2#`(g<vtRgFj`u5w&rqpxRf2CJuY!+:wfnTOu!5Rg}jNs1ucv&RfwJvA!&3@q|BDcC#T,k/unq8w8Q5RkTklwQuzunq8w8Q5Rk9dga#!a'!a=#a0!:+Tb*b@aO.a4!aba8aFJv^}?!VyR~Dr<g;u%Rn.~<5p[x'e`wNZtR@3p]Pw:5pZhNvjBp.woe_g5u-r4JwF!%DtO3:ooc7&!#:p^3DtpLuGw(!+%)Dtk6Vz#2sd=<r8d'#Y([y#<x3gJt`w@!)%}MRiowzikRij=]ilxAf3,U(#B2Rf#g0v-Rm[ck{`U#]giKv3>)!&6Ri154s,KuGB_%@r68r:dJ|t`#X(9<E|u2@H|rx3gJu?w'!+'1Nu7Reg4=H~+9<wxgY95Rm]xLggZ-`(X}U2:Ri4h<uOawRmsJv__5@bb{jbV~3dka#a'a]!,#a+U=a>b6a3b%!/aKa/)!arwve^VyJ;:pR~DpTg3uJpS~<5pOPw;5qmPw:5pNOu!5pQJvG'!6Vyx=<qoJvA!{~Jup!%@qk7Rn/KvyD!}''[xz;>wkh'?Rh,x8gyt`w5D!&),(SgyccRgztJ@3pPB5p#d'(Y#<]mmifubw&RgoJvE&!82s^JvF&!8Rf,ADb]~;x=h'rNu]vK!,%'*0RnORh)4Rh*AqQg-vaRnNg;wHwkh'ba~4cE#Ta*x3gctyw@'!+%RnFRnD<4Rn@hFvK5RnCxWg[#`&a0Ua()`1Rm75Rg[c]%X#qi8Rg^NvdRj>BwzgZauwji7Rm6A4wgg]d1#&(*,.0a#Rm;Rm<Rm=Rm>Rm?Rm@RmARmBe%#^^^Xaea?aC/b+(,!a+a#!a/!>a&Ta<aKbD!2wphBRnk[yPw}hE|.=Br-3Dtm>6Vy~g6urRf.x,hPrNav!%'RnqRo%Ro#Nu;q[Pw;5r+JwNZtM@3r)d'#Y'Weh;xChL#`&RnmRnoKu}>%(!Rne~Bs-;2wjcussJv+'!aYSO}6@B<5?ba~8LrNvj!.%*ROwungw~ng~:9;Ri^>wtnig;wHRnixDh@|(UZ.x1h@|)!#:2<H|*xHn]#-UX'3Ro)z=iT}6ARns=Bwsn_wpnaRncw]aR(#UXa&Ua*a/=]iPd'#Y&Ro'WnXf{QRm2hNvj]nZd`'T~&1`{|`#9b]{}c:'!#Wl{>@=be}]?cl{{U#:5Abb}Jds#^YaF!a*b4a#a3aPa>&Tb!bH!*a_!Eau?/a&RjY<]gj>6Vz*;:pe~DrZg,QRj1JwNZtX@wihspcJvZ&!VyX9WmOJu|!|N2WmHJvh&!]ht~Bpbcn&T(!#RmQ<s7Nu;padH#X'`+WmJ@>RmKCARhnKup=!)&Wf+:RhqNuPpf9c!#'45pd5AwghpARn(Ls@w!%,)!RmP@Wfe<E|IJva!&WmNg8vsRmLd`*.`#Y'Xa!axRn*]hrA8Rhug5s@rXg8u!RmMd8#X'X*3@rV72smdI*#UY&RmICARho~GsgxVgd)Ta'U-Y&Xa!T#RnEWnA@Wffg1uDRi0hFvK5RnBxGnG&#`%owp)@wsf+bX}Ze-*1!a*^^^Ua|!#a.aq&Ya2!a>.a6!a:aO`aJDtL[y`@Wg#>6Vz12@wzoYRoZNuPRi!NuPRhzg=ucRi,@=b`{Yg=ucRi-ACJvB!&Sh[ebSh]ebi`wUuFRm4Jw2_[y0JvB!.<Ju(!&SoG}6Shd}6<Ju(!&SoH}6She}6Kur@._g5vHRieJvx!{L2G{Kx6gd'T#?Rh82Wi5cZ#X(g1w)Rm5dW-Y(Ta#!a)!#aYa=wnfE=su2>>bU{0j9udv:<svj8uQv-7RgHdE%#^'sq9sp=>Bb_{TJv`!&g/r|snj6v(us5d,#Y(56H}[978H}]Jw5!&g1rushJvB!+j;v{u5?zDhd}6}bj;v{u5?zDhe}6}ce*#`(^^^a[aea!=!a6a*aoXb1a.!aAbL!b>,b'aL!aV@Wf|2Wlg3[y/JwNZt^@3piPw:5pgJunZou3@rsJva&!Vy_g<v~Rm#JvG'!6Vz0=<r{Ju{%!:pj@WfsiXuJu3Rm:JvZ&!WfA~Bph@c4Z&Dtwax5rubx(#:awRk1@d,#Y&RfjRfid1#,Y(@Wfp2Wlrg5s@ryKu[@!,'=]ig9wlk?Rk>g5u-rqJvy'!@9RkQcH(T#=>Ri~@<wkj(Wj(KuZB*!&<7rw@9RkRcH(T#=>Ri}@<wkj)Wj)dg(Ta2Xa9X#`-!a*CARhg@@=I}d9x;c~#X%so=<sj>2@@=aybb}XjWv0Q~EfEj3vLv;<d,#Y(56H}`978H}_dgaPaFa'a/!#a3Y0a_a;a|!1(a7-[yE3[xt;:pJNvZrrg3uJrvJwNZt=@3pIh=rt3rxPw:5pGOu!5rpJvG'!6Vys=<rz@c4Z&Dt(ax5rtJvZ!&~BpH@wsfNg-vaRlNci*U#=<wei<F}a5@Jq.!a*JQ!%@qZ23d(#Y&RjH5]jCk!u7w&u0udARjFd/prq=tyvpaEa(a:.!a1aZ(@@=I}:9wpd%=<sX55w_h}@@=I{t=ay<aU@@=I}T=ay<2@@=I})?C9:9au@9Cb]}DP~=x-fAZ(2Wl1=ay<aU@@=I}>5@d##Y+jTv|vV~EfFj]uNpn~FRfGdgaK!Z2&!a8a-Tb({E!acTbM*!a(DtY[yYd'%Y#sl[y*hHvh>Re5x2c{Z}.j4uCvcawRiMd+#X+_x&d!},<5RkX;2Hzw@x,gavfB-!{CcF&T#Roe;RodwWbBg5urRgaKvHC*_6Vz+<4opieuew&Rmq@d]&Y)X,T#X0Rh}<BqP=4qS9:ReMg/ujReNJw0!/<Jui%!bd{kawwnemRelAxUa?a3#*.&UX(Ya+a/RhvRnQ<o}9Wmtd-#Y&RgSRmw9;Rmxay=Rmyg-vaRmuxEhSrNu,v-voC!%(aR.a(a7+1Ro1>Ro5CE{A9b]{@;5x#eO{:g;urRi+KrNA!%(Ro3>Ro79;Ri_Ku@>{;&!x%gX|{KunA_+g5QRj/g3u5Rj#g>uERj%wio/xRhS&!,!#^1U}wba{8>>@=be}qC@:D5ba{7Ku+A&!}x?ba}t>>@=be}se(aA^^^Uat!b0#{pa+awUazbGa#aLb9bgaWac'a5TbS=Br!d1#`%scp_Jvl!#rT>Re0JvX&!VyN=H{Fcm#U&:pY=ReaJv2&!]h0=]nUJvG'!6Vy|=<r%JrM_=]h2@Wlud'#)U'Wf'b]{i=]h/Jvh!&~BpWg=v]RnMx+ny#'Nu;pVwjnu=]nwxJnx,T#`&Reqwjnt=]nvieu9vrRjLLuYwP(#+!th@wih5pX~Gr'g5v/Rh4KunA'!-CARnP@wwiN:Rm_9x'cvw>!|l=<saKvAA!0&3@q}>w^e1bp#&Re2Re3BDx7gH#T|f5H|eKuZ>!%(:qNAH{]Jv6!+3B2B9=b^{X<5<B92:E{ZLvhwA(a;a%!igQuyRmad+#Y}m@3Rh5d8#X'X*:AqUAHzmaxwbh<aXRnVcF}RT#Nw&cj#U(BWnug/vsRntdka)(a3+.Zb7aYYan1!bVa@Xa}[y^@b[{G=H{+hFu73Rj&Pv#5ReQcK%T#sig1v{Rj'Ku+D#'!t]~Grm~?rkKuMB!01d5#`'Vy.ta3Dtu~Hroc8#'{^45s85AwZbP&!#Rn!wghxWn#KvEA!)&2RlA2RlBx:h|#(T,=]j09Wobz>x]z/@awRoTd+#Y(az]hFhCrm4d,#Y+jTv|Q~EfMj]uNr|~FRfOdCa!Xa9_X#@<plJvf!%b`{(9;Rgwc;.!#2x7cw#T|UDb]|T5Ju={(!=@E{&Jv)&!Ab`{'awJvf!~*>>@=be{#KuY>!+&4Ezyi[ugv&RjIdea+T)#UXa&T-T&a!Rh9auRmW=]kLg5vuRn+g3u4Rn-Ow6ARn,hHus5xNk?#UX(U~)/g8v0RkD~AwkkF?Ri.OuNBwkkA?Ri/d|a2`a*^UYa.!aBTZaTa'Xa;!(!2!-a#b2[yC>6Vyq3[xr2Wi?g1rusVh%s?DtF~<5rbJs;%!DtBfswKtCj[uvuSsEu3RgVx3o:u+wN'*Zt;@3rd~Grh~?rfg8w)Lq)qE&-a%!>bI|`jWv0vV~EfCjTv|vV~Ef@j]uNpn~FRfBcK#T']gWNu7x,k7q4ai(0!hHv8<RhmkMu9vrsBuev/RhlCJvB!,g<v{wchh~@:Rhji[vrv{wchi~@:RhkdS&a5UY#Ta!RgPwwiI5BwciI~@:Rh`x'iJvj'!5]iJPu8Bwch]~@:Rhach)U#h3rp]gLh@t|Ax,hTq3ah!-(~@:Ro0Ou!5RhXj^v(pyw8unRhVd|)`,^UYas!a?/a2Z'a^Ta{Tb7Ta(a#!a,Wf&9sZ3DtAadamov=Bqt3[xig8vsRm~>waiL2b`{QJv*_Ouv2qgj<v]v2BqfdR'X*X#Y-@3qr~Gqv~?p6hHv-]glPup5Lq+q?_%*b_{qF{n9b^{rOu4ARhpKvCD!+&~Bqp:5Dbb}nwoiKl&unuTuBv]v+ueunaXRf0=Jvh!0nKufu8v1w&w7q%w&uHrz:Rgnj5w,uxDJq/(!hNw'5ReCk0s2u3w/w'5ReFd>Za&!*UaA=<wkgsRnSJv^!%Refifw3vyRgOKu_B'!,<]gkiiu:w&Rh<=C@a^<B57@2F{[<B5@aW:=3away9A5aW=<B=C@a^<B57@2F{Ie-#`(^^^bCara.b8aza6!/bZ,!adTbnTbOb+aFaS!aAT9@Wf~2Wli3Dtl2@d,#Y&RfnRfmJwJZtN~GqyJva&!VyMg<v~Rm%iXuJu3Rm9Jv[_=]ih9wlkDRkCd1#`(@Wg>2Wls3cH#T(@<Rj*=>Ri|b~'#23s9h<~El.d'#Y&Dtxi^rzvdRl#d*#U%(o|B2s`hJwSaxRmDKv4B&!1:Rmdd5#`'Vx}to~Hq{x'f1v3(!BA5ba|bJv_&!Wfug1v]ReIdO+U/Y#&G}-8wze=Rh{g1v]ReHg/uQRf/by#)ibQwERl/cH#T(@<Rj+=>Ri{cNu+vlax-!(#a0qa9<Rii2;;bU{H;x<i=&X#Rk`<4wwi=C9H~8xAI(Y#<azRi@45wXI<B9;5bb~7dL(X#Xa(+!aL6Vy{g5QqOau:5au2@ay547EzbxOcU(UX-T#Ta#:Cbb|A?wjh/b_|SOw6ARgtihr}u7Rhy<d1#T)X1@@=I|~=ay<2@@=aybb}Sj3vLv;<d,#Y(56H}A978H}@dGpvs@uAu`vcw9*!aFa+ai%(b!aXa8.a?a[ozWey=sU2@G}Nch&U#Rf_WexKu+D#'!t:~Gr`~?r^j]uNr|~FRg*j^psurwJt|RmcKv)@&!)7Rkv~Br[@wxfO:Rl3co#U'6Rezj_q#vIuavjRltwzeyh@vr5JqD0!>aY?C9:9au@9Cb]}9cl#U*5;5<H||jbuus1ucv&Rfvg1v~d/pppzqFr^a--a~!aMat1(hFv;Wiz@@=Izoj5uuv-7Rix~Cw`fk2WlVcZ#X,k)u3vWs@u2]ktg;wEx'fBq(_2Wg/jTv|vV~EfoJv]!15x'hzqG!(P~EfU~CRl_j6v(us5x4i-#T(2WmZ?C2F|d>Kq<aj1!*jTqIsBv=Wl`~Cw`fi2WlWj`v0u*~>RlR=c>Z,k#u3vWs@u2]kr<c1Z+jTqIsBv=Wla~Cw`fm2WlXdmb3!a{(arZa`bkTa%TbQTa-a9+c'!aM!/[yL=Bqug.w'RifhFvyDRj.g>vgwyk^9]k^Jv3_@WfbAARkhJw2_[x|JvB_wkoIRoKwkoJRoLd'(Y#<]gm=<9<H|yd'%_X#skDtb3awwqkgNulRkgdB#^',9:p'hJwSaxRmEBwVb8@4=H|qLu+w50&!)@3qs~?pU>Awwn;;Rn=c:Z'ARn<=<qwKvC@!/&~BqqJv6!&]eVb^z^xRge'/a%+^`#Sge}6<4Rn3=]n0Pw2>Rn8Jw0!&>Rn:>Rn6cY#a7+!a&=<wkaNw~h3z_c5Z{=wjh#=]nLKv^D!&)Vyz=bW|swYb<WetcG#T(2wxa@qVx@gD#Y&b^|V5JwG&!5bb|pg/w&RgD@x=kHs=uAvn!a%%/'+RmSRh694Ro`g-vaRmRhHv-]mlxCcS#`&ba~.5cD#Ta)P~=d,#Y(56H{>978H{Dd_#{2^Y%_+qbbb{6g3sERhsbU{?dfa.,`a(Xa<!aiX#(55RiG54RiHcI#T'WiU3RiVNvdwtfcRlKNvdd,#Y&RlHRlExQgf.1*^T'X#Sgf}6Wn4=]hfPrk>Rn7Jw0!&>Rn5>Rn9Lunw?&a2!,5<oq@@wqfdRlJj5Q~=d,#Y(~ARfcOuN]fdDKw;ay(}i!547E}j?cI#T(@5bV}iCbV}hdv(^^Tb?a40,b##Tbo!a*bR!a<b|a/!aKai!aU[yK=]o^g:v>ReGJwPZtK<7Rh+h<~El,Pv#5ReR@awwxjCg,ulRjDJv6&!]j!z?aQeeg>w=Sh<eeJw;!&axEzOg,Qosc!#*:wkeJ]eJ>x'h-u(!%Ro.w~h.zPdNZ(X,Ya![x{;9ReY;wkgxRiF:x?ap#Y&RmUg<s2Rkod]+UY0TZ'!a&A9sw<=bczLNvuw{gqzNhJwSaxRmCKuLay!#&s_Rf-55b^{uJvZa!!c%#(55Ri654wmiu5RiuawLu,vp!+}^%b_}Y9;wkgxba}o>A9:=b^}zKuh=a''!3awRk3c*'!#aHRk6c+Z&Rk5Rk4Jv)&!awRjSawd9*`#0?C2@EzMj8u<uJ5RmbjQrquJu3x,k>uq@_+=ayb^|W~ARkEOuN]k@7dhzV^X/X&a-#zRzSb`zXcJzTT#2WkVKvDBzW!%FzY9;5bbzWjQrquJu3Jw3%!b`zU=ayb^zQd:#X(T-a!6Vyywxh}=b]{Jg=u1RiAdGp~qHtzv!w(wA+a+a;<!aJaYai'anasb(=azRmV:Cbb{MLq2vb!%')RjuRjrRjtRjqx3jnqCw3!%')Rk(Rk+Rk&Rk)Lq2vb!%')Rj{RjxRjzRjwLq2vb!%')RjsRjpRjfRjex3jcqCw3!%')Rk'Rk*RjkRjl9<CbbzfOu4ARhxLq2vb!%')RjyRjvRjhRjgx=joq*uKvb!%')+-Rk.Rk%Rj~Rk-Rk#Rj}x=jdq*uKvb!%')+-Rk,Rk!Rj|RjmRjjRjidAq&qKs@uAv8Aa.'*-a@a&0!aM@a5[y73Dsy3Ds|3Dt):wxgI2sHJwJZt.~Gqxwsf0ikrzt}Rl0Jvy_[xj~HqzKv_A|D!&WfP8axRoVcf,U#k(v]v+ueunaXRf1Ju}'!g8u#Ri=jQw!sCunLprq>!,')~<5qeGzq9F{W=c##%s5au:5aU3CBE|;d4#X(D!a&6Vygx(b;#(=]ed?C2F{N<capoq2r[a&!aPa9,'Pw;5s:@@=I|,55w_h|@@=IzcP~=x'fCqB_2Wl2>aU@@=I|1OuNBc1Z+jTqIsBv=Wlc~Cw`fl2WlZ~AcTa%!Z+jTqIsBv=Wlb~Cw`fh2WlYk+uNqJsBv=WlSg,u3dca3#UXaMYa)TaB-=cM|7T#<bI}l5@B932:aV2G{BOuNBJq:|M!5Ezt=<B=C@a^<B57@2F{v>cB{/T#=ay<bI{3Jv6!a.6BKq0ah&+!5E}HP~Ef{978BaU@@=Iza<7d#.Y#978BaU@@=IzH~AJq0!(@@=IzG978BaU@@=IzFe,aU*Y&^^^bvJb,b:bFad!a,c2Ta>aL.bo6!a#CbTa'T#Re{2Wlh2@G{yg6t~Ro_NvdRfticuRQRllJv3&!x&c|zs@Jw3!%RflwpfkRlpKuL;%(!Re<@G|C2GzdhIvuBwgjAg-u0RjAKQB%!(GzZ@G|5NuuRl7d='T+Y#Vy[g<v~Rm!==G|>JvA!)@wma=]m1ifuaw&RmnLs@vT'!|/+[y,g:v>ReTJw1!#qX=x!eC{bLu+wT&)ZtZauq_~Graci&U#F|89:r_Lupvq!.)&2RlG8RfaC=x!eF{_h?rpWlmd&'!#X|&]k::xJey#`'T|+<E|&2@H|%dE#(^,g;u.RiEg6vjRiC9xCkA{O|zY#g=ucRmXKs0@!&*@G|m@awRknJuh!,3d(}gY}eJvj!%Rm):Jw3!%Rm+Rm-Ls0w(&!a(a#@b[|6cZ#X'7RkxWgAOu4ARn'dH'U#Y*Vz-Wm'CARm}d]*#a%^a*T'aK!a<9bV{PC=p*Jw4!&SgxcbB5r]idw(wBRmF7xFkt#&`(Rm/Rm8E|!JuY_9:Rl5=wrgr2:bbxd@xXfB(a*#T+!.X0X1Ta/a'T&RlDRfL>RlyARl9b[z[>RfZ:RlL:RfRwlg/ARl;9;RlxKv,A/!%7s69<74=BA5ba{-8Bde#`a<XaKYa1,a'P~=wxfB2bZ}}?C972@@=I}r8@55B9;5bb}G978B2@@=aybb}3j3vLv;<Jw3&!>Rfk=ayb^}4~Ad1#`*@@=aybb{w2@>==<bbz]dx+UY#^UaF!a9!bB'Ya1.!ajXa#%olRhD[y=3Dt#Ov5BrHKuMB%!(Rf^Wep~HrJwkiQjKr|~FRg)Ku+D#'!t5~GrF~?rDdV)UY,Z/_7RkuG{<~BrBg,rlsO:235B@bX}|d?a1!#`(6Vyn5@d##Y+jTv|vV~EfIj]uNpn~FRfH7Lq2vb1!a9-978BaU@@=Iz9978BbU}#~AJq0!(@@=Iz8978BaU@@=Iz7~AJQ|}!978BbU}!JvkaK!AdUa21-U#`a+(g/vsRn~Ou!5RPj:rmu9WhOjXuvvNr}:RhAj^v(pyw8unRn[kPr}p|u7vwv]RiSBd;pppzq@qHQa?(b.!a.a`@.|xa(hFv;Wiyj5uuv-7Riw~Cw`fg2WlU978BbU|wOuNBJqG!(P~EfD~CRlQcZ#X,k)u3vWs@u2]ksg;wEx'f@q1_2Wg.j]uNpn~FRfqJv]!15x'h{qG!(@@=IzK~CRl^j6v(us5x4i,#T(2WmY?C2F{1>Kq<aj1!*jTqIsBv=Wld~Cw`fj2Wl[j`v0u*~>RlT=c>Z,k#u3vWs@u2]kq<c1Z+jTqIsBv=Wle~Cw`fn2Wl]dn1#c(a(b^a2!b/bAT(bj!aDa7bu,a_a{c0!2T0g:v>ReD2@G{42@G{5~DpM~<5rc=Bx6i>{RT#RnI@zCx]y]z:2Jv[!zr5Awyk]9]k]dD(Y+X#6Vz.g=wKtgwhaCwgmTWj2Lu,w%_+/[y-B;b^xeg3u3Rj-2@bX{*KrJ<!+'@Wg(g?QRlC@Jv`!%b[zIwsfII}8JQ_@w|kW|=Jv(%!AqcOuNBJvEzh!bYzjLs@wP#(0!oy@>RkdJwMZtc3Dtd@BcG#T'9bWxg2@2Fznd*#Y+;2x'c}w<zizixNgwa#Z'U+!/!a'!a+w~g~z6wcn{Rn}wcnzRn|5Rh%=]nJg5vuRmvNvdRlvcprJu}w*az*a#!%.a.'Bot9qT]kj@Wg'ay2Gzv@Jv`!%b[zEwsfHI}1;ck#Ux`<Cbbx_Lu+w!a&0*!wko*wwo,So,}6Juqxf!E}PigQuyRm`d3(`#8>Rn%:A5B;bZ~%KvhCa!a2!x>k7#Uxb@b{#xaRk7Jw0!)>wwhlShl}6>wwhmShm}6CJvB!.x'hhvj{!!5Bwkhhbaz}x'hivjz~!5Bwkhibaz|xEhTrNu,v-vpD!a%&/)a3a.,%Ro2t[CE{)@3re9b]{%wjo09:rgc:Z&Ro6=<riifuaw&RmoKrNA!%(Ro4>Ro89;Ri`dSaL'UYzxZb)7Rka3xRhT&!,!#^1U}vbaz{>>@=be}yC@:D5bazzKu+A&!}{?ba}y>>@=be}wxBh[t`u~vJvr!%a!a()a,a0a4RoC=]o;Ju(!%RoGRhdwjh`=]oAg>w#Ro?g5vuRo=NvdRl|Ku]C.!&;RoEJvB!%RoORoMBx'h[v+_?w~h`}~5?w~hd~!xKh]oiptu-utv.vp!#%&a30a@a'a+(a/aOp(o~p!RoDJu(!%RoHRhewjha=]oBNvdRl}g>w#Ro@g5vuRo>c[#X']o<CauRoRAd-#Y':RkpauRoQKu]C.!&;RoFJvB!%RoNRoPBx'h]v+_?w~ha}t5?w~he}ue!/UbhYacXaW^Tc&a;b:a-c/#b&aja1(!cL+!bKbt!bmcRc9aIc?8[yW3Dtt94Rg`Jv}!&SiRMzBhEebShEMNuPRe>x7gL#TzuwjirRipc<Z&>on;>z=h-MSh.Mwqczx'a7vj&!>Re4@=ResJt__NuPRi*NuPRi)j]uNr|~FRfzKrJ>_+@Wfy@Wf]2WocKrJ<!+'@Wg%g/QRl@@Jv`!&awRl<wsfFIzgLu(w*!.*&ShBMwvhIRhI9;RhNx1hK'!#Sn]Mx1hK~0!#:2<H~7cNu+w7D*'1ZtW>Rn1~?rOc:Z&Rn2=<rQ<7wjh&=BSnLMc]#X(6Vz)w[b=a!U#9wzgMc3#&(RgMRitRis<x,gKt`ax!&+SioM=BSilMc3#&(RgKRinRimKurB,!&SiQMzBhDebShDM6BJQ!(P~Efx978B2@@=I}WLrJw!!,a*&@G}O@9wkibRid@@x'fKwC!&SlDMSfLMjUv~Q~EfKKv3@a+!(hFv-]mpx/hYZ(C5RiWz<o/MwkhY?So/M@x,gbvfB*&!SgEM:SoeeehFu3:Rgbda(,^TZa)X/7Sg[eb:2RgI~BrMC@wgkc:wwkcRerx3h(uUvK!&*,SnOM4Sh*MArRg;wHRh(x=h;rJvPwI!a4',a'0@Wg&=BSh/Mg>w=Rh=g3w*wwgGRgGcW(X#;Sg}M2Gzk@Jv`!&awRl=wsfGIz`dKZ*T'Y-:RhR7RhQg5u-p`j6v(us5d,#Y+~Awkia?RicOuNBwkibba}Ld6p~tyu_vbAa'a+!a/'a3aEa8a!>Sh,ebJv{!&Sh@ebSaReb9;SgwebNuPRi(NvdRl)NuPRi'hHu^<Rm^Jvv_@Wl(g;u1Si/ebKu'B&!*Sh?eb@Wl'z@aPeb95Si.ebcpputyvjB)!,&a+0a%ShAMWeK@G}C@WfJ9;RhMwvhH9w{ia}ix,hJvRA1(!zAn[MRhHx1hJ~*!#hFv(BSn[MBJQ!(@@=I~'978B2@@=I}2db.Ua<'X}+T#a0XaG2G}E;wkg|wuh!Rh!x,hZu,@)!&So0MVy)C5RiXACJvB!&5RiY5RiZg8w)cG}*T#2@bU}=KsA>(!a.3wkhZba~(x,h^u(A!&(SoCMRhb5Bz=h[eb?w~hb~6x,h_u(A!&(SoDMRhc5Bz=h]eb?w~hc~6e)aA1T#T,^^^c-bMb&blcPaP(a/!0!bA=b5c@a(!bfbrc#2afwmhARnjwchORnp2Wlf3DtsNvdRl-2@wpa<]m0bx(#:awRk2@Jw3!%RfhwpfgRlnKQB%!(G{V@G|'NuuRl6d='T+Y#VyUg<v~Rl~==G|<Jv+'!aYShC}6@B<5?ba~8@Jw3'!g2QRljhLrpWlOd+#Y'g.w'rIg>w*wgj@g-u0Rj@Lu+wT&)ZtUauq]~GrGci&U#F|39:rELrNvj!.%*RhCwunfw~nf~:9;Ri]>wtnhg;wHRnhx3hDs@v~!/+'@Wfr@9RkSNu&Rlo=@<5GzoKs0@_+@Wl+@awRkmJuh!-3d(}pY#qWJvj!%Rm(:Jw3!%Rm,Rm*de&!1U-U#`)Re;@G|.@9Ri82@wjfvRlq=@<5GzpLvOvr!).&2RlF8Rf`C=x!eE{.Jw3_g2QRlkhLrpWlPde(!#U{s,UXa*Ta'[y'g:v>ReS;x0PZ&RnlRnn~HrKJw1}f!=x!eB|2w]aP(#Xa&a*Ta.Ua2a7=]iOd'#Y&Ro&WnWg;u.RiDg6vjRiBNvdRlzhNvj]nYJuW_2Wm3x)kFze{9d])!a.!,Y01!#&aC!a3RndC=ox~BrC@2b^{pg,rlse7x'ksuq!%Rm.E{xidw(wBRmGx9o+)X#wwo-So-}69:Rl4@xSf@a#XZ'X)X,Ta(/ARl8b[xc>RfY:RlI:RfQwlg.ARl:9;Rlwdn'#^XafaQa1X1TaHTa)@b[{zcZ#X'7RkwWg@Ou4ARn&x)kG#{,g7u/RkGdH'U#Y*Vz'Wm&CARm|bx#(A]gUbUzJj9Q~=d,#Y(56H}l978H{U7d,0#U*2>ABb_xZ978BbU{e~AJQ{g!978BbU{hxMh?ad{oUYZ.x1h?{l!#:2<H{mx3n[t{vl!,&a%3Ro(z=iS}6ARnr=Bwsn^wvn`Rnbd`*T}B0!#^X'BG{c9b]{a>>@=be}F?JvS!&BG{d7BG}(Bde#`a1X,Ya@!a'P~=wxf@2bZ}I56B2@@=aybb}08@55B9;5bb}<j3vLv;<Jw3&!>Rfg=ayb^}&OuNBKuLA!)a!P~=x#fD{f2@>==<bbzl?C972@@=Ix^d6rSu,v7w*C(0a)a6#B+a%!sQ[y?3Dt%3[xn~<5rLOu!5p@Ku+D#'!t7~GrP~?rNKvlaya7'!h+v-5qMg=t|cd,U#5AAaa5Abb{S@52B5@a[@52B5Gx[iXueu;d<#`a(!/549C;ag>23ExY5@Dah89b^~689Jv)!~2b[~1Lv'w(%*!a#bX|aPrmawRe]keu7uhv-q6rxu,q`xTo]/a5aU!bNaDXbi!b-!ao!b<bwA!#5@B932:aV2G|:d-)Y#hJrL>RhG<7@C5<H|_=Cau:5aj5@B932:bJ|ng>vIbs)#?C2F|9jPv0w.vISh-MKvUaz(.!9ABbb|[5;5<H|Eg>unwfh;9:4E|YjQsBt|vjx'hYq3!(?C2F|J:2<BaY?C2F|GOu!5x,g|p{ah!-(?C2F|c9:4E|OjXuvvNr}:Rh&i[w*t|cd+U#jJvsu)vsSn~Mkfrmu9p}u7vwv]So!McW#Xa!ax5@A5aY:5;5<H|>kJv~vYrquJu3x4ib#T)2@SmZM?C2F|Bj:rmu9@xPhI(a*a#U#`a3-5Abb|L~@:RhK9:4E|0@52B5G|#C::aY?C2F|-:2<BaY?C2F|.5Jvk!a)javYrquJu3x4ia#T)2@SmYM?C2F|HAxPhH(!a#U#`a*-5Abb|4~@:RhJ9:4E|R@52B5G|F:2<BaY?C2F|Sc^#Xa2j=Qq5CJvB!-g<v{z;hhM?C2F|Zi[vrv{z;hiM?C2F|XKsA>!a)-g<v{z;h[eb?C2F|]i[vrv{z;h]eb?C2F|^iZu.vix,hZq3ah!.(?C2F|QOu!5ShXM:2<BaY?C2F|P", 13494, 2713, 49, 25, 61);
+
+  // frontend/node_modules/entities/dist/internal/bin-trie-flags.js
+  var BinTrieFlags;
+  (function(BinTrieFlags2) {
+    BinTrieFlags2[BinTrieFlags2["VALUE_LENGTH"] = 49152] = "VALUE_LENGTH";
+    BinTrieFlags2[BinTrieFlags2["FLAG13"] = 8192] = "FLAG13";
+    BinTrieFlags2[BinTrieFlags2["BRANCH_LENGTH"] = 8064] = "BRANCH_LENGTH";
+    BinTrieFlags2[BinTrieFlags2["JUMP_TABLE"] = 127] = "JUMP_TABLE";
+    BinTrieFlags2[BinTrieFlags2["VALUE_MASK"] = 8191] = "VALUE_MASK";
+  })(BinTrieFlags || (BinTrieFlags = {}));
+
+  // frontend/node_modules/entities/dist/decode.js
+  var CharCodes;
+  (function(CharCodes2) {
+    CharCodes2[CharCodes2["AMP"] = 38] = "AMP";
+    CharCodes2[CharCodes2["NUM"] = 35] = "NUM";
+    CharCodes2[CharCodes2["SEMI"] = 59] = "SEMI";
+    CharCodes2[CharCodes2["EQUALS"] = 61] = "EQUALS";
+    CharCodes2[CharCodes2["ZERO"] = 48] = "ZERO";
+    CharCodes2[CharCodes2["NINE"] = 57] = "NINE";
+    CharCodes2[CharCodes2["LOWER_A"] = 97] = "LOWER_A";
+    CharCodes2[CharCodes2["LOWER_X"] = 120] = "LOWER_X";
+  })(CharCodes || (CharCodes = {}));
+  var TO_LOWER_BIT = 32;
+  var CONSUMED_SHIFT = 21;
+  var CODE_POINT_MASK = 2097151;
+  var CONSUMED_OVERFLOW = 2047;
+  var longNumericConsumed = 0;
+  function unpackConsumed(packed) {
+    const consumed = packed >>> CONSUMED_SHIFT;
+    return consumed === CONSUMED_OVERFLOW ? longNumericConsumed : consumed;
+  }
+  function isNumber(code2) {
+    return code2 - CharCodes.ZERO >>> 0 <= 9;
+  }
+  function isHexadecimalCharacter(code2) {
+    return (code2 | TO_LOWER_BIT) - CharCodes.LOWER_A >>> 0 <= 5;
+  }
+  function isAlpha(code2) {
+    return (code2 | TO_LOWER_BIT) - CharCodes.LOWER_A >>> 0 <= 25;
+  }
+  function isEntityInAttributeInvalidEnd(code2) {
+    return code2 === CharCodes.EQUALS || isAlpha(code2) || isNumber(code2);
+  }
+  var EntityDecoderState;
+  (function(EntityDecoderState2) {
+    EntityDecoderState2[EntityDecoderState2["EntityStart"] = 0] = "EntityStart";
+    EntityDecoderState2[EntityDecoderState2["NumericStart"] = 1] = "NumericStart";
+    EntityDecoderState2[EntityDecoderState2["NumericDecimal"] = 2] = "NumericDecimal";
+    EntityDecoderState2[EntityDecoderState2["NumericHex"] = 3] = "NumericHex";
+    EntityDecoderState2[EntityDecoderState2["NamedEntity"] = 4] = "NamedEntity";
+  })(EntityDecoderState || (EntityDecoderState = {}));
+  var DecodingMode;
+  (function(DecodingMode2) {
+    DecodingMode2[DecodingMode2["Legacy"] = 0] = "Legacy";
+    DecodingMode2[DecodingMode2["Strict"] = 1] = "Strict";
+    DecodingMode2[DecodingMode2["Attribute"] = 2] = "Attribute";
+  })(DecodingMode || (DecodingMode = {}));
+  function determineBranch(decodeTree, current, nodeIndex, char) {
+    const branchCount = (current & BinTrieFlags.BRANCH_LENGTH) >> 7;
+    const jumpOffset = current & BinTrieFlags.JUMP_TABLE;
+    if (jumpOffset) {
+      if (branchCount === 0) {
+        return char === jumpOffset ? nodeIndex : -1;
+      }
+      const slot = char - jumpOffset;
+      if (slot >>> 0 >= branchCount)
+        return -1;
+      const stored = decodeTree[nodeIndex + slot];
+      return stored === 0 ? -1 : nodeIndex + branchCount + stored - 1 & 65535;
+    }
+    if (branchCount === 0)
+      return -1;
+    const packedKeySlots = branchCount + 1 >> 1;
+    const branchEnd = nodeIndex + packedKeySlots + branchCount;
+    for (let index = 0; index < branchCount; index++) {
+      const packed = decodeTree[nodeIndex + (index >> 1)];
+      const key = packed >> ((index & 1) << 3) & 255;
+      if (key === char) {
+        const pointerIndex = nodeIndex + packedKeySlots + index;
+        return branchEnd + decodeTree[pointerIndex] & 65535;
+      }
+      if (key > char)
+        return -1;
+    }
+    return -1;
+  }
+  function readTrieValue(decodeTree, nodeIndex, valueLength) {
+    if (valueLength === 1) {
+      return String.fromCharCode(decodeTree[nodeIndex] & BinTrieFlags.VALUE_MASK);
+    }
+    if (valueLength === 2) {
+      return String.fromCharCode(decodeTree[nodeIndex + 1]);
+    }
+    return String.fromCharCode(decodeTree[nodeIndex + 1], decodeTree[nodeIndex + 2]);
+  }
+  function parseNumericEntity(input, numberStart, inputLength) {
+    let offset = numberStart + 1;
+    let cp = 0;
+    let digitStart = offset;
+    if (offset < inputLength && (input.charCodeAt(offset) | TO_LOWER_BIT) === CharCodes.LOWER_X) {
+      offset += 1;
+      digitStart = offset;
+      while (offset < inputLength) {
+        const char = input.charCodeAt(offset);
+        if (isNumber(char)) {
+          cp = cp * 16 + (char - CharCodes.ZERO);
+        } else if (isHexadecimalCharacter(char)) {
+          cp = cp * 16 + ((char | TO_LOWER_BIT) - CharCodes.LOWER_A + 10);
+        } else {
+          break;
+        }
+        offset += 1;
+      }
+    } else {
+      while (offset < inputLength) {
+        const digit = input.charCodeAt(offset) - CharCodes.ZERO;
+        if (digit >>> 0 > 9)
+          break;
+        cp = cp * 10 + digit;
+        offset += 1;
+      }
+    }
+    if (offset === digitStart)
+      return 0;
+    if (offset < inputLength && input.charCodeAt(offset) === CharCodes.SEMI) {
+      offset += 1;
+    }
+    if (cp > 1114111)
+      cp = 1114112;
+    let consumed = offset - numberStart;
+    if (consumed >= CONSUMED_OVERFLOW) {
+      longNumericConsumed = consumed;
+      consumed = CONSUMED_OVERFLOW;
+    }
+    return consumed << CONSUMED_SHIFT | cp;
+  }
+  function decodeWithTrie(input, isStrict, isAttribute) {
+    const decodeTree = htmlDecodeTree;
+    let offset = input.indexOf("&");
+    if (offset < 0)
+      return input;
+    const inputLength = input.length;
+    let chunkStart = 0;
+    let result = "";
+    const root = decodeTree[0];
+    const rootJumpOffset = root & BinTrieFlags.JUMP_TABLE;
+    const rootBranchCount = (root & BinTrieFlags.BRANCH_LENGTH) >> 7;
+    do {
+      const entityStart = offset + 1;
+      const firstChar = input.charCodeAt(entityStart);
+      let consumed;
+      let value;
+      if (firstChar === CharCodes.NUM) {
+        const packed = parseNumericEntity(input, entityStart, inputLength);
+        consumed = unpackConsumed(packed);
+        if (isStrict && consumed > 0 && input.charCodeAt(entityStart + consumed - 1) !== CharCodes.SEMI) {
+          consumed = 0;
+        }
+        value = consumed === 0 ? "" : codePointToString(packed & CODE_POINT_MASK);
+      } else if (isAlpha(firstChar)) {
+        consumed = 0;
+        value = "";
+        const rootSlotIndex = firstChar - rootJumpOffset;
+        let nodeIndex;
+        if (rootSlotIndex >>> 0 < rootBranchCount) {
+          const stored = decodeTree[1 + rootSlotIndex];
+          nodeIndex = stored === 0 ? -1 : rootBranchCount + stored & 65535;
+        } else {
+          nodeIndex = -1;
+        }
+        let bestNodeIndex = 0;
+        let bestValueLength = 0;
+        let current = nodeIndex < 0 ? 0 : decodeTree[nodeIndex];
+        let index = entityStart + 1;
+        trie: while (index < inputLength) {
+          while (
+            // Value-less, non-run node with a nonzero jump offset.
+            (current & (BinTrieFlags.VALUE_LENGTH | BinTrieFlags.FLAG13)) === 0 && (current & BinTrieFlags.JUMP_TABLE) !== 0
+          ) {
+            const jumpOffset = current & BinTrieFlags.JUMP_TABLE;
+            const branchCount = (current & BinTrieFlags.BRANCH_LENGTH) >> 7;
+            if (branchCount === 0) {
+              if (input.charCodeAt(index) !== jumpOffset)
+                break trie;
+              nodeIndex += 1;
+            } else {
+              const slot = input.charCodeAt(index) - jumpOffset;
+              if (slot >>> 0 >= branchCount)
+                break trie;
+              const stored = decodeTree[nodeIndex + 1 + slot];
+              if (stored === 0)
+                break trie;
+              nodeIndex = nodeIndex + branchCount + stored & 65535;
+            }
+            current = decodeTree[nodeIndex];
+            index += 1;
+            if (index >= inputLength)
+              break trie;
+          }
+          if ((current & (BinTrieFlags.VALUE_LENGTH | BinTrieFlags.FLAG13)) === BinTrieFlags.FLAG13) {
+            const runLength = (current & BinTrieFlags.BRANCH_LENGTH) >> 7;
+            if (input.charCodeAt(index) !== (current & BinTrieFlags.JUMP_TABLE)) {
+              break;
+            }
+            index += 1;
+            const remaining = runLength - 1;
+            let wordIndex = nodeIndex + 1;
+            let charIndexInPacked = 0;
+            for (; charIndexInPacked + 1 < remaining; charIndexInPacked += 2) {
+              const packed = decodeTree[wordIndex];
+              if (input.charCodeAt(index) !== (packed & 255))
+                break trie;
+              index += 1;
+              if (input.charCodeAt(index) !== (packed >> 8 & 255))
+                break trie;
+              index += 1;
+              wordIndex += 1;
+            }
+            if (charIndexInPacked < remaining) {
+              if (input.charCodeAt(index) !== (decodeTree[wordIndex] & 255))
+                break;
+              index += 1;
+            }
+            nodeIndex += 1 + (runLength >> 1);
+            current = decodeTree[nodeIndex];
+            continue;
+          }
+          const valueLength = current >>> 14;
+          const char = input.charCodeAt(index);
+          if (valueLength !== 0) {
+            if (char === CharCodes.SEMI) {
+              consumed = index - entityStart + 1;
+              value = valueLength === 1 ? String.fromCharCode(current & BinTrieFlags.VALUE_MASK) : readTrieValue(decodeTree, nodeIndex, valueLength);
+              break;
+            }
+            if (!isStrict && (current & BinTrieFlags.FLAG13) === 0) {
+              consumed = index - entityStart;
+              bestNodeIndex = nodeIndex;
+              bestValueLength = valueLength;
+            }
+            if (valueLength === 1)
+              break;
+          }
+          const next = determineBranch(decodeTree, current, nodeIndex + (valueLength || 1), char);
+          if (next < 0)
+            break;
+          nodeIndex = next;
+          current = decodeTree[nodeIndex];
+          index += 1;
+        }
+        if (value === "") {
+          const finalVL = current >>> 14;
+          if (finalVL !== 0 && !isStrict && (current & BinTrieFlags.FLAG13) === 0) {
+            consumed = index - entityStart;
+            bestNodeIndex = nodeIndex;
+            bestValueLength = finalVL;
+          }
+          if (consumed > 0) {
+            value = readTrieValue(decodeTree, bestNodeIndex, bestValueLength);
+          }
+        }
+      } else {
+        consumed = 0;
+        value = "";
+      }
+      if (consumed === 0 || isAttribute && firstChar !== CharCodes.NUM && input.charCodeAt(entityStart + consumed - 1) !== CharCodes.SEMI && entityStart + consumed < inputLength && isEntityInAttributeInvalidEnd(input.charCodeAt(entityStart + consumed))) {
+        offset = entityStart;
+      } else {
+        if (chunkStart < offset) {
+          result += input.slice(chunkStart, offset);
+        }
+        result += value;
+        offset = chunkStart = entityStart + consumed;
+      }
+      if (input.charCodeAt(offset) !== CharCodes.AMP) {
+        offset = input.indexOf("&", offset);
+      }
+    } while (offset >= 0);
+    return result + input.slice(chunkStart);
+  }
+  function decodeHTMLStrict(htmlString) {
+    return decodeWithTrie(htmlString, true, false);
+  }
+
+  // frontend/node_modules/entities/dist/index.js
+  var EntityLevel;
+  (function(EntityLevel2) {
+    EntityLevel2[EntityLevel2["XML"] = 0] = "XML";
+    EntityLevel2[EntityLevel2["HTML"] = 1] = "HTML";
+  })(EntityLevel || (EntityLevel = {}));
+  var EncodingMode;
+  (function(EncodingMode2) {
+    EncodingMode2[EncodingMode2["UTF8"] = 0] = "UTF8";
+    EncodingMode2[EncodingMode2["ASCII"] = 1] = "ASCII";
+    EncodingMode2[EncodingMode2["Extensive"] = 2] = "Extensive";
+    EncodingMode2[EncodingMode2["Attribute"] = 3] = "Attribute";
+    EncodingMode2[EncodingMode2["Text"] = 4] = "Text";
+  })(EncodingMode || (EncodingMode = {}));
+
+  // frontend/node_modules/linkify-it/build/index.mjs
+  var REBuilder = class {
+    constructor(opts = {}) {
+      __publicField(this, "src_Any", Any.source);
+      __publicField(this, "src_Cc", Cc.source);
+      __publicField(this, "src_Z", Z.source);
+      __publicField(this, "src_P", P.source);
+      __publicField(this, "src_ZPCc", [
+        this.src_Z,
+        this.src_P,
+        this.src_Cc
+      ].join("|"));
+      __publicField(this, "src_ZCc", [this.src_Z, this.src_Cc].join("|"));
+      __publicField(this, "cache", {});
+      __publicField(this, "opts", {
+        maxLength: 1e4,
+        urlAuth: false,
+        schema_names: []
+      });
+      this.opts = {
+        ...this.opts,
+        ...opts
+      };
+    }
+    set(opts = {}) {
+      this.opts = {
+        ...this.opts,
+        ...opts
+      };
+      this.cache = {};
+      return this;
+    }
+    escapeRE(str) {
+      return str.replace(/[.?*+^$[\]\\(){}|-]/g, "\\$&");
+    }
+    nestedPairRE(open, close, depth = 4) {
+      const openRE = this.escapeRE(open);
+      const closeRE = this.escapeRE(close);
+      const atom = `(?:(?!${this.src_ZCc}|${openRE}|${closeRE}).)`;
+      let pair = `${openRE}${atom}{0,1000}${closeRE}`;
+      for (let level = 2; level <= depth; level++) pair = `${openRE}(?:${atom}|${pair}){0,1000}${closeRE}`;
+      return pair;
+    }
+    get_text_separators() {
+      return this.cache.text_separators ??= /[><\uff5c]/;
+    }
+    get_pseudo_letter() {
+      return this.cache.src_pseudo_letter ??= new RegExp(`(?:(?!${this.get_text_separators().source}|${this.src_ZPCc})(?:${this.src_Any}))`);
+    }
+    get_ipv4_addr() {
+      return this.cache.src_ip4 ??= /* @__PURE__ */ new RegExp("(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])[.]){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])");
+    }
+    get_ipv6_addr() {
+      const h16 = "[0-9A-Fa-f]{1,4}";
+      const ls32 = `(?:(?:${h16}:${h16})|${this.get_ipv4_addr().source})`;
+      return this.cache.src_ip6_addr ??= new RegExp(`(?:(?:${h16}:){6}${ls32}|::(?:${h16}:){5}${ls32}|(?:${h16})?::(?:${h16}:){4}${ls32}|(?:(?:${h16}:){0,1}${h16})?::(?:${h16}:){3}${ls32}|(?:(?:${h16}:){0,2}${h16})?::(?:${h16}:){2}${ls32}|(?:(?:${h16}:){0,3}${h16})?::${h16}:${ls32}|(?:(?:${h16}:){0,4}${h16})?::${ls32}|(?:(?:${h16}:){0,5}${h16})?::${h16}|(?:(?:${h16}:){0,6}${h16})?::)`);
+    }
+    get_ipv6_url_host() {
+      return this.cache.src_ip6_host ??= new RegExp(`\\[${this.get_ipv6_addr().source}\\]`);
+    }
+    get_ipv6_mail_host() {
+      return this.cache.src_ipv6_mail_host ??= new RegExp(`\\[IPv6:${this.get_ipv6_addr().source}\\]`);
+    }
+    get_auth() {
+      return this.cache.src_auth ??= new RegExp(`(?:(?:(?!${this.src_ZCc}|[@/\\[\\]()]).){1,50}@)?`);
+    }
+    get_port() {
+      return this.cache.src_port ??= /* @__PURE__ */ new RegExp("(?::(?:6(?:[0-4]\\d{3}|5(?:[0-4]\\d{2}|5(?:[0-2]\\d|3[0-5])))|[1-5]?\\d{1,4}))?");
+    }
+    get_host_terminator() {
+      return this.cache.src_host_terminator ??= new RegExp(`(?=$|${this.get_text_separators().source}|${this.src_ZPCc})(?!${this.opts["---"] ? "-(?!--)|" : "-|"}_|:\\d|\\.-|\\.(?!$|${this.src_ZPCc}))`);
+    }
+    get_path_terminator() {
+      return this.cache.src_path_terminator ??= new RegExp(`${this.src_ZPCc}|${this.get_text_separators().source}`);
+    }
+    get_path() {
+      return this.cache.src_path ??= new RegExp(`(?:[/?#](?:${this.nestedPairRE("[", "]")}|${this.nestedPairRE("(", ")")}|${this.nestedPairRE("{", "}")}|\\"(?:(?!${this.src_ZCc}|["]).){1,100}\\"|\\'(?:(?!${this.src_ZCc}|[']).){1,100}\\'|\\'(?=${this.get_pseudo_letter().source}|[-]|:[a-zA-Z0-9])|\\.{2,20}[:]?[a-zA-Z0-9%/&]|\\.(?!${this.src_ZCc}|[.)]|$)|` + (this.opts["---"] ? "\\-(?!--(?:[^-]|$))(?:-{0,19})|" : "\\-{1,20}|") + `,(?!${this.src_ZCc}|$)|;(?!${this.src_ZCc}|$)|\\!{1,20}(?!${this.src_ZCc}|[!]|$)|\\?(?!${this.src_ZCc}|[?]|$)|` + this.get_path_extra().source + `[\\\\/:%@#&=_~*]|(?!${this.get_path_terminator().source}).){1,${this.opts.maxLength}}|\\/)?`);
+    }
+    get_mail_name() {
+      return this.cache.src_mail_name ??= /* @__PURE__ */ new RegExp("[-!#$%&'*+/=?^_`{|}~a-zA-Z0-9](?:[-!#$%&'*+/=?^_`{|}~a-zA-Z0-9]|[.](?=[-!#$%&'*+/=?^_`{|}~a-zA-Z0-9])){0,63}");
+    }
+    get_xn() {
+      return this.cache.src_xn ??= /* @__PURE__ */ new RegExp("xn--[a-z0-9\\-]{1,59}");
+    }
+    get_tld() {
+      if (this.cache.tld) return this.cache.tld;
+      const tlds_src = [...new Set(this.opts.tlds || [])].sort().reverse().join("|");
+      this.cache.tld = new RegExp(`${tlds_src || "$#none#$"}|${this.get_xn().source}`);
+      return this.cache.tld;
+    }
+    get_domain_root() {
+      return this.cache.src_domain_root ??= new RegExp("(?:" + this.get_xn().source + `|${this.get_pseudo_letter().source}{1,63})`);
+    }
+    get_domain() {
+      return this.cache.src_domain ??= new RegExp(`(?:(?:${this.get_pseudo_letter().source})|(?:${this.get_pseudo_letter().source}(?:-|${this.get_pseudo_letter().source}){0,61}${this.get_pseudo_letter().source}))`);
+    }
+    get_url_host_port() {
+      return this.cache.url_host_port ??= new RegExp("(?:" + this.get_ipv6_url_host().source + `|(?:(?:(?:${this.get_domain().source})\\.){0,10}${this.get_domain().source}))` + this.get_port().source + this.get_host_terminator().source);
+    }
+    get_fuzzy_url_host() {
+      return this.cache.fuzzy_url_host ??= new RegExp(`(?:(?:${this.get_domain().source})\\.){1,10}(?:${this.get_tld().source})` + this.get_host_terminator().source, "i");
+    }
+    get_mail_host() {
+      return this.cache.src_mail_host ??= new RegExp("(?:" + this.get_ipv6_mail_host().source + `|(?:(?:(?:${this.get_domain().source})\\.){0,4}${this.get_domain().source}))` + this.get_host_terminator().source);
+    }
+    get_fuzzy_mail_host() {
+      return this.cache.src_fuzzy_mail_host ??= new RegExp("(?:" + this.get_ipv6_mail_host().source + `|(?:(?:(?:${this.get_domain().source})[.]){1,4}${this.get_domain_root().source}))` + this.get_host_terminator().source);
+    }
+    get_path_extra() {
+      return this.cache.src_path_extra ??= /* @__PURE__ */ new RegExp("");
+    }
+    get_fuzzy_mail_host_search() {
+      return this.cache.mail_fuzzy_host_search ??= new RegExp(`@${this.get_fuzzy_mail_host().source}`, "ig");
+    }
+    get_tld_search() {
+      return this.cache.tld_search ??= new RegExp(`\\.(?:${this.get_tld().source})` + this.get_host_terminator().source, "ig");
+    }
+    get_fuzzy_ipv4_search() {
+      return this.cache.fuzzy_ipv4_search ??= new RegExp(`(?:^|(?![.:/\\-_@])(?:[$+<=>^\`|｜]|${this.src_ZPCc}))(${this.get_ipv4_addr().source})` + this.get_host_terminator().source, "ig");
+    }
+    get_fuzzy_link_host_validator() {
+      return this.cache.fuzzy_link_host_validator ??= new RegExp(`(?![.:/\\-_@])(?:[$+<=>^\`|｜]|${this.src_ZPCc})((?![$+<=>^\`|｜])${this.get_fuzzy_url_host().source})$`, "i");
+    }
+    get_fuzzy_link_host_at_start_validator() {
+      return this.cache.fuzzy_link_host_at_start_validator ??= new RegExp(`(?:^|(?![.:/\\-_@])(?:[$+<=>^\`|｜]|${this.src_ZPCc}))((?![$+<=>^\`|｜])${this.get_fuzzy_url_host().source})$`, "i");
+    }
+    get_path_validator() {
+      return this.cache.path_validator ??= new RegExp(this.get_path().source, "iy");
+    }
+    get_http_validator() {
+      return this.cache.http_validator ??= new RegExp("\\/\\/" + (this.opts.urlAuth ? this.get_auth().source : "") + this.get_url_host_port().source + this.get_path().source, "iy");
+    }
+    get_relative_proto_validator() {
+      return this.cache.relative_proto_validator ??= new RegExp((this.opts.urlAuth ? this.get_auth().source : "") + `(?:localhost|${this.get_ipv6_url_host().source}|(?:(?:${this.get_domain().source})[.]){1,10}${this.get_domain_root().source})` + this.get_port().source + this.get_host_terminator().source + this.get_path().source, "iy");
+    }
+    get_mail_name_validator() {
+      return this.cache.mail_name_validator ??= new RegExp(`(?:^|${this.get_text_separators().source}|"|\\(|${this.src_ZCc})(${this.get_mail_name().source})$`);
+    }
+    get_mailto_validator() {
+      return this.cache.mailto_validator ??= new RegExp(`${this.get_mail_name().source}@${this.get_mail_host().source}`, "iy");
+    }
+    get_schema_names() {
+      return this.cache.schema_names ??= new RegExp((this.opts.schema_names || []).map((name) => this.escapeRE(name)).join("|"));
+    }
+    get_schema_search() {
+      return this.cache.schema_search ??= new RegExp(`(^|(?!_)(?:[><｜]|${this.src_ZPCc}))(${this.get_schema_names().source})`, "ig");
+    }
+    get_schema_at_start() {
+      return this.cache.schema_at_start ??= new RegExp(`^${this.get_schema_search().source}`, "i");
+    }
+  };
+  var web_schema = {
+    validate: (text2, pos, self) => {
+      const re = self.re.get_http_validator();
+      re.lastIndex = pos;
+      const m = re.exec(text2);
+      return m ? m[0].length : 0;
+    },
+    normalize: (match, self) => self.normalize(match)
+  };
+  var defaultSchemas = {
+    "http:": web_schema,
+    "https:": web_schema,
+    "ftp:": web_schema,
+    "//": {
+      validate: function(text2, pos, self) {
+        if (pos >= 3 && (text2[pos - 3] === ":" || text2[pos - 3] === "/")) return 0;
+        const re = self.re.get_relative_proto_validator();
+        re.lastIndex = pos;
+        const m = re.exec(text2);
+        return m ? m[0].length : 0;
+      },
+      normalize: (match, self) => self.normalize(match)
+    },
+    "mailto:": {
+      validate: function(text2, pos, self) {
+        const re = self.re.get_mailto_validator();
+        re.lastIndex = pos;
+        const m = re.exec(text2);
+        return m ? m[0].length : 0;
+      },
+      normalize: (match, self) => self.normalize(match)
+    }
+  };
+  var tlds_2ch = "a:cdefgilmnoqrstuwxz|b:abdefghijmnorstvwyz|c:acdfghiklmnoruvwxyz|d:ejkmoz|e:cegrstu|f:ijkmor|g:abdefghilmnpqrstuwy|h:kmnrtu|i:delmnoqrst|j:emop|k:eghimnprwyz|l:abcikrstuvy|m:acdeghklmnopqrstuvwxyz|n:acefgilopruz|o:m|p:aefghklmnrstwy|q:a|r:eosuw|s:abcdeghijklmnortuvxyz|t:cdfghjklmnortvwz|u:agksyz|v:aceginu|w:fs|y:et|z:amw";
+  var tlds_default = "biz|com|edu|gov|net|org|pro|web|xxx|aero|asia|coop|info|museum|name|shop|рф";
+  function unpackTlds() {
+    const result = tlds_default.split("|");
+    tlds_2ch.split("|").forEach((item) => {
+      const sep = item.indexOf(":");
+      const prefix = item.slice(0, sep);
+      for (const suffix of item.slice(sep + 1)) result.push(prefix + suffix);
+    });
+    return result;
+  }
+  var defaultOptions = {
+    fuzzyLink: false,
+    fuzzyEmail: true,
+    fuzzyIP: false,
+    "---": false,
+    tlds: unpackTlds(),
+    urlAuth: false,
+    maxLength: 1e4
+  };
+  var Match = class {
+    constructor(text2, schema, index, lastIndex) {
+      /** Prefix (protocol) for matched string. Empty for fuzzy links. */
+      __publicField(this, "schema");
+      /** First position of matched string. */
+      __publicField(this, "index");
+      /** Next position after matched string. */
+      __publicField(this, "lastIndex");
+      /** Matched string. */
+      __publicField(this, "raw");
+      /** Normalized text of matched string. */
+      __publicField(this, "text");
+      /** Normalized URL of matched string. */
+      __publicField(this, "url");
+      const raw = text2.slice(index, lastIndex);
+      this.schema = schema.toLowerCase();
+      this.index = index;
+      this.lastIndex = lastIndex;
+      this.raw = raw;
+      this.text = raw;
+      this.url = raw;
+    }
+  };
+  var LinkifyIt = class {
+    /**
+    * Creates new linkifier instance.
+    *
+    * By default understands:
+    *
+    * - `http(s)://...` , `ftp://...`, `mailto:...` & `//...` links
+    * - "fuzzy" emails (foo@bar.com).
+    *
+    * See {@link LinkifyConstructorOptions} for available options.
+    *
+    * @param options Recognition options.
+    *
+    * @example
+    * ```javascript
+    * import { LinkifyIt } from 'linkify-it'
+    *
+    * const linkify = new LinkifyIt({ fuzzyLink: true })
+    *
+    * linkify
+    *   .tlds(require('tlds'))       // Reload with full TLD list
+    *   .tlds('onion', true)         // Add unofficial `.onion` domain
+    *   .add('ftp:', null)           // Disable `ftp:` protocol
+    *   .set({ fuzzyIP: true })      // Enable IPs in fuzzy links
+    *
+    * console.log(linkify.test('Site github.com!')) // true
+    * console.log(linkify.match('Site github.com!'))
+    * ```
+    */
+    constructor(options = {}) {
+      __publicField(this, "__opts__");
+      __publicField(this, "__schemas__");
+      __publicField(this, "re");
+      const { rebuilder, ...linkifyOptions } = options;
+      this.__opts__ = {
+        ...defaultOptions,
+        ...linkifyOptions
+      };
+      this.__schemas__ = { ...defaultSchemas };
+      this.re = rebuilder || new REBuilder();
+      this.re.set({
+        ...this.__opts__,
+        schema_names: Object.keys(this.__schemas__)
+      });
+    }
+    /**
+    * Add new rule definition.
+    *
+    * `schema` is a link prefix (usually, protocol name with `:` at the end,
+    * `skype:` for example). `linkify-it` makes sure that prefix is not
+    * preceded with alphanumeric char and symbols. Only whitespaces and
+    * punctuation allowed.
+    *
+    * `definition` is a rule to check tail after link prefix. To disable an
+    * existing rule, pass `null`.
+    *
+    * @param schema Rule name (fixed pattern prefix).
+    * @param definition Schema definition, or `null` to disable the rule.
+    *
+    * See [twitter mentions example](https://github.com/markdown-it/linkify-it/blob/master/examples/twitter.mjs).
+    */
+    add(schema, definition = null) {
+      if (!definition) delete this.__schemas__[schema];
+      else {
+        const def = {
+          normalize: (match, self) => self.normalize(match),
+          ...definition
+        };
+        this.__schemas__[schema] = def;
+      }
+      this.re.set({
+        ...this.__opts__,
+        schema_names: Object.keys(this.__schemas__)
+      });
+      return this;
+    }
+    /**
+    * Set recognition options for links without schema.
+    *
+    * @param options Recognition options.
+    */
+    set(options = {}) {
+      this.__opts__ = {
+        ...this.__opts__,
+        ...options
+      };
+      this.re.set({
+        ...this.__opts__,
+        schema_names: Object.keys(this.__schemas__)
+      });
+      return this;
+    }
+    /**
+    * Searches linkifiable pattern and returns `true` on success or `false` on fail.
+    *
+    * @param text Text to scan.
+    */
+    test(text2) {
+      if (!text2.length) return false;
+      let m, re;
+      re = this.re.get_schema_search();
+      re.lastIndex = 0;
+      while ((m = re.exec(text2)) !== null) if (this.testSchemaAt(text2, m[2], re.lastIndex)) return true;
+      if (this.__opts__.fuzzyLink && this.__schemas__["http:"]) {
+        if (this.__opts__.fuzzyIP) {
+          re = this.re.get_fuzzy_ipv4_search();
+          re.lastIndex = 0;
+          if (re.test(text2)) return true;
+        }
+        if (this.findFuzzyLinkHost(text2, 0)) return true;
+      }
+      if (this.__opts__.fuzzyEmail && this.__schemas__["mailto:"]) {
+        if (text2.indexOf("@") >= 0) {
+          const mailHostRe = this.re.get_fuzzy_mail_host_search();
+          const mailNameRe = this.re.get_mail_name_validator();
+          mailHostRe.lastIndex = 0;
+          while ((m = mailHostRe.exec(text2)) !== null) {
+            const name = text2.slice(Math.max(0, m.index - 65), m.index);
+            if (mailNameRe.test(name)) return true;
+          }
+        }
+      }
+      return false;
+    }
+    findFuzzyLinkHost(text2, pos) {
+      const re = this.re.get_tld_search();
+      re.lastIndex = pos;
+      let m;
+      while ((m = re.exec(text2)) !== null) {
+        let start = Math.max(0, pos - 2, m.index - 64);
+        if (start > 0 && text2.charCodeAt(start) >= 56320 && text2.charCodeAt(start) <= 57343 && text2.charCodeAt(start - 1) >= 55296 && text2.charCodeAt(start - 1) <= 56319) start--;
+        const host = (start === 0 ? this.re.get_fuzzy_link_host_at_start_validator() : this.re.get_fuzzy_link_host_validator()).exec(text2.slice(start, re.lastIndex));
+        if (!host) continue;
+        const index = re.lastIndex - host[1].length;
+        if (index < pos) continue;
+        if (this.__opts__["---"] && text2[re.lastIndex] === "-") {
+          const fullHost = this.re.get_fuzzy_url_host().exec(text2.slice(index));
+          if (fullHost && fullHost[0].length > host[1].length) continue;
+        }
+        return {
+          schema: "",
+          index,
+          lastIndex: re.lastIndex
+        };
+      }
+    }
+    /**
+    * Similar to {@link LinkifyIt.test} but checks only specific protocol tail exactly
+    * at given position. Returns length of found pattern (0 on fail).
+    *
+    * @param text Text to scan.
+    * @param schema Rule (schema) name.
+    * @param pos Text offset to check from.
+    */
+    testSchemaAt(text2, schema, pos) {
+      if (!this.__schemas__[schema.toLowerCase()]) return 0;
+      return this.__schemas__[schema.toLowerCase()].validate(text2.slice(0, pos + this.__opts__.maxLength), pos, this);
+    }
+    /**
+    * Returns array of found link descriptions or `null` on fail. We strongly
+    * recommend to use {@link LinkifyIt.test} first, for best speed.
+    *
+    * @param text Text to scan.
+    */
+    match(text2) {
+      const result = [];
+      const schemaRe = this.re.get_schema_search();
+      let fuzzyIPRe;
+      let mailHostRe;
+      let mailNameRe;
+      let fuzzyDomainCandidate;
+      let fuzzyIPCandidate;
+      let fuzzyLinkCandidate;
+      let fuzzyEmailCandidate;
+      let schemaPrefix;
+      let schemaDone = false;
+      let fuzzyDomainDone = !this.__opts__.fuzzyLink || !this.__schemas__["http:"];
+      let fuzzyIPDone = fuzzyDomainDone || !this.__opts__.fuzzyIP;
+      let fuzzyEmailDone = false;
+      let pos = 0;
+      if (!text2.length) return null;
+      schemaRe.lastIndex = 0;
+      if (!fuzzyIPDone) {
+        fuzzyIPRe = this.re.get_fuzzy_ipv4_search();
+        fuzzyIPRe.lastIndex = 0;
+      }
+      if (this.__opts__.fuzzyEmail && this.__schemas__["mailto:"]) {
+        mailHostRe = this.re.get_fuzzy_mail_host_search();
+        mailHostRe.lastIndex = 0;
+        mailNameRe = this.re.get_mail_name_validator();
+      }
+      for (; ; ) {
+        const scanFrom = Math.max(pos - 1, 0);
+        if (mailHostRe && mailNameRe && !fuzzyEmailDone && (!fuzzyEmailCandidate || fuzzyEmailCandidate.index < pos)) {
+          if (mailHostRe.lastIndex < scanFrom) mailHostRe.lastIndex = scanFrom;
+          for (; ; ) {
+            const m = mailHostRe.exec(text2);
+            if (!m) {
+              fuzzyEmailDone = true;
+              fuzzyEmailCandidate = void 0;
+              break;
+            }
+            const name = mailNameRe.exec(text2.slice(Math.max(0, m.index - 65), m.index));
+            if (!name) continue;
+            fuzzyEmailCandidate = {
+              schema: "mailto:",
+              index: m.index - name[1].length,
+              lastIndex: m.index + m[0].length
+            };
+            if (fuzzyEmailCandidate.index >= pos) break;
+            if (mailHostRe.lastIndex < scanFrom) mailHostRe.lastIndex = scanFrom;
+          }
+        }
+        if ((!fuzzyDomainDone || !fuzzyIPDone) && (!fuzzyLinkCandidate || fuzzyLinkCandidate.index < pos)) {
+          if (!fuzzyDomainDone && (!fuzzyDomainCandidate || fuzzyDomainCandidate.index < pos)) {
+            fuzzyDomainCandidate = this.findFuzzyLinkHost(text2, pos);
+            if (!fuzzyDomainCandidate) fuzzyDomainDone = true;
+          }
+          if (fuzzyIPRe && !fuzzyIPDone && (!fuzzyIPCandidate || fuzzyIPCandidate.index < pos)) {
+            if (fuzzyIPRe.lastIndex < pos - 2) fuzzyIPRe.lastIndex = pos - 2;
+            for (; ; ) {
+              const m = fuzzyIPRe.exec(text2);
+              if (!m) {
+                fuzzyIPDone = true;
+                fuzzyIPCandidate = void 0;
+                break;
+              }
+              fuzzyIPCandidate = {
+                schema: "",
+                index: fuzzyIPRe.lastIndex - m[1].length,
+                lastIndex: fuzzyIPRe.lastIndex
+              };
+              if (fuzzyIPCandidate.index >= pos) break;
+            }
+          }
+          fuzzyLinkCandidate = fuzzyDomainCandidate;
+          if (fuzzyIPCandidate && (!fuzzyLinkCandidate || fuzzyIPCandidate.index <= fuzzyLinkCandidate.index)) fuzzyLinkCandidate = fuzzyIPCandidate;
+        }
+        let fuzzyCandidate = fuzzyEmailCandidate;
+        if (!fuzzyCandidate || fuzzyLinkCandidate && fuzzyLinkCandidate.index < fuzzyCandidate.index) fuzzyCandidate = fuzzyLinkCandidate;
+        let schemaCandidate;
+        if (!schemaDone) for (; ; ) {
+          if (!schemaPrefix) {
+            if (schemaRe.lastIndex < scanFrom) schemaRe.lastIndex = scanFrom;
+            const m = schemaRe.exec(text2);
+            if (!m) {
+              schemaDone = true;
+              break;
+            }
+            schemaPrefix = {
+              schema: m[2],
+              index: m.index + m[1].length,
+              lastIndex: m.index + m[0].length
+            };
+          }
+          if (schemaPrefix.index < pos) {
+            schemaPrefix = void 0;
+            continue;
+          }
+          if (fuzzyCandidate && schemaPrefix.index > fuzzyCandidate.index) break;
+          const prefix = schemaPrefix;
+          schemaPrefix = void 0;
+          const len = this.testSchemaAt(text2, prefix.schema, prefix.lastIndex);
+          if (len) {
+            schemaCandidate = {
+              schema: prefix.schema,
+              index: prefix.index,
+              lastIndex: prefix.lastIndex + len
+            };
+            break;
+          }
+        }
+        let candidate = schemaCandidate;
+        if (!candidate || fuzzyEmailCandidate && (fuzzyEmailCandidate.index < candidate.index || fuzzyEmailCandidate.index === candidate.index && fuzzyEmailCandidate.lastIndex > candidate.lastIndex)) candidate = fuzzyEmailCandidate;
+        if (fuzzyLinkCandidate && (!candidate || fuzzyLinkCandidate.index <= candidate.index)) {
+          const pathRe = this.re.get_path_validator();
+          pathRe.lastIndex = fuzzyLinkCandidate.lastIndex;
+          const path = pathRe.exec(text2);
+          fuzzyLinkCandidate = {
+            schema: "",
+            index: fuzzyLinkCandidate.index,
+            lastIndex: path ? pathRe.lastIndex : fuzzyLinkCandidate.lastIndex
+          };
+        }
+        if (!candidate || fuzzyLinkCandidate && (fuzzyLinkCandidate.index < candidate.index || fuzzyLinkCandidate.index === candidate.index && fuzzyLinkCandidate.lastIndex > candidate.lastIndex)) candidate = fuzzyLinkCandidate;
+        if (!candidate) break;
+        if (candidate === fuzzyEmailCandidate) fuzzyEmailCandidate = void 0;
+        else if (candidate === fuzzyLinkCandidate) fuzzyLinkCandidate = void 0;
+        const match = new Match(text2, candidate.schema, candidate.index, candidate.lastIndex);
+        if (match.schema) this.__schemas__[match.schema].normalize(match, this);
+        else this.normalize(match);
+        result.push(match);
+        pos = candidate.lastIndex;
+      }
+      if (result.length) return result;
+      return null;
+    }
+    /**
+    * Returns fully-formed (not fuzzy) link if it starts at the beginning
+    * of the string, and null otherwise.
+    *
+    * @param text Text to scan.
+    */
+    matchAtStart(text2) {
+      if (!text2.length) return null;
+      const m = this.re.get_schema_at_start().exec(text2);
+      if (!m) return null;
+      const len = this.testSchemaAt(text2, m[2], m[0].length);
+      if (!len) return null;
+      const match = new Match(text2, m[2], m.index + m[1].length, m.index + m[0].length + len);
+      this.__schemas__[match.schema].normalize(match, this);
+      return match;
+    }
+    /**
+    * Load (or merge) new TLDs list. Those are used for fuzzy links (without
+    * prefix) to avoid false positives. By default this algorithm is used:
+    *
+    * - hostname with any 2-letter root zones are ok.
+    * - biz|com|edu|gov|net|org|pro|web|xxx|aero|asia|coop|info|museum|name|shop|рф
+    *   are ok.
+    * - encoded (`xn--...`) root zones are ok.
+    *
+    * If list is replaced, then exact match for 2-chars root zones will be checked.
+    *
+    * @param list List of TLDs.
+    * @param keepOld Merge with current list if `true` (`false` by default).
+    */
+    tlds(list2, keepOld = false) {
+      list2 = Array.isArray(list2) ? list2 : [list2];
+      if (!keepOld) this.__opts__.tlds = list2;
+      else this.__opts__.tlds = this.__opts__.tlds.concat(list2);
+      this.re.set({
+        ...this.__opts__,
+        schema_names: Object.keys(this.__schemas__)
+      });
+      return this;
+    }
+    /**
+    * Default normalizer (if schema does not define its own).
+    *
+    * @param match Match to normalize.
+    */
+    normalize(match) {
+      if (!match.schema) match.url = `http://${match.url}`;
+      if (match.schema === "mailto:" && !/^mailto:/i.test(match.url)) match.url = `mailto:${match.url}`;
+    }
+  };
+
+  // frontend/node_modules/punycode.js/punycode.es6.js
+  var maxInt = 2147483647;
+  var base = 36;
+  var tMin = 1;
+  var tMax = 26;
+  var skew = 38;
+  var damp = 700;
+  var initialBias = 72;
+  var initialN = 128;
+  var delimiter = "-";
+  var regexPunycode = /^xn--/;
+  var regexNonASCII = /[^\0-\x7F]/;
+  var regexSeparators = /[\x2E\u3002\uFF0E\uFF61]/g;
+  var errors = {
+    "overflow": "Overflow: input needs wider integers to process",
+    "not-basic": "Illegal input >= 0x80 (not a basic code point)",
+    "invalid-input": "Invalid input"
+  };
+  var baseMinusTMin = base - tMin;
+  var floor = Math.floor;
+  var stringFromCharCode = String.fromCharCode;
+  function error(type) {
+    throw new RangeError(errors[type]);
+  }
+  function map(array, callback) {
+    const result = [];
+    let length = array.length;
+    while (length--) {
+      result[length] = callback(array[length]);
+    }
+    return result;
+  }
+  function mapDomain(domain, callback) {
+    const parts = domain.split("@");
+    let result = "";
+    if (parts.length > 1) {
+      result = parts[0] + "@";
+      domain = parts[1];
+    }
+    domain = domain.replace(regexSeparators, ".");
+    const labels = domain.split(".");
+    const encoded = map(labels, callback).join(".");
+    return result + encoded;
+  }
+  function ucs2decode(string) {
+    const output = [];
+    let counter = 0;
+    const length = string.length;
+    while (counter < length) {
+      const value = string.charCodeAt(counter++);
+      if (value >= 55296 && value <= 56319 && counter < length) {
+        const extra = string.charCodeAt(counter++);
+        if ((extra & 64512) == 56320) {
+          output.push(((value & 1023) << 10) + (extra & 1023) + 65536);
+        } else {
+          output.push(value);
+          counter--;
+        }
+      } else {
+        output.push(value);
+      }
+    }
+    return output;
+  }
+  var ucs2encode = (codePoints) => String.fromCodePoint(...codePoints);
+  var basicToDigit = function(codePoint) {
+    if (codePoint >= 48 && codePoint < 58) {
+      return 26 + (codePoint - 48);
+    }
+    if (codePoint >= 65 && codePoint < 91) {
+      return codePoint - 65;
+    }
+    if (codePoint >= 97 && codePoint < 123) {
+      return codePoint - 97;
+    }
+    return base;
+  };
+  var digitToBasic = function(digit, flag) {
+    return digit + 22 + 75 * (digit < 26) - ((flag != 0) << 5);
+  };
+  var adapt = function(delta, numPoints, firstTime) {
+    let k = 0;
+    delta = firstTime ? floor(delta / damp) : delta >> 1;
+    delta += floor(delta / numPoints);
+    for (; delta > baseMinusTMin * tMax >> 1; k += base) {
+      delta = floor(delta / baseMinusTMin);
+    }
+    return floor(k + (baseMinusTMin + 1) * delta / (delta + skew));
+  };
+  var decode2 = function(input) {
+    const output = [];
+    const inputLength = input.length;
+    let i = 0;
+    let n = initialN;
+    let bias = initialBias;
+    let basic = input.lastIndexOf(delimiter);
+    if (basic < 0) {
+      basic = 0;
+    }
+    for (let j = 0; j < basic; ++j) {
+      if (input.charCodeAt(j) >= 128) {
+        error("not-basic");
+      }
+      output.push(input.charCodeAt(j));
+    }
+    for (let index = basic > 0 ? basic + 1 : 0; index < inputLength; ) {
+      const oldi = i;
+      for (let w = 1, k = base; ; k += base) {
+        if (index >= inputLength) {
+          error("invalid-input");
+        }
+        const digit = basicToDigit(input.charCodeAt(index++));
+        if (digit >= base) {
+          error("invalid-input");
+        }
+        if (digit > floor((maxInt - i) / w)) {
+          error("overflow");
+        }
+        i += digit * w;
+        const t = k <= bias ? tMin : k >= bias + tMax ? tMax : k - bias;
+        if (digit < t) {
+          break;
+        }
+        const baseMinusT = base - t;
+        if (w > floor(maxInt / baseMinusT)) {
+          error("overflow");
+        }
+        w *= baseMinusT;
+      }
+      const out = output.length + 1;
+      bias = adapt(i - oldi, out, oldi == 0);
+      if (floor(i / out) > maxInt - n) {
+        error("overflow");
+      }
+      n += floor(i / out);
+      i %= out;
+      output.splice(i++, 0, n);
+    }
+    return String.fromCodePoint(...output);
+  };
+  var encode2 = function(input) {
+    const output = [];
+    input = ucs2decode(input);
+    const inputLength = input.length;
+    let n = initialN;
+    let delta = 0;
+    let bias = initialBias;
+    for (const currentValue of input) {
+      if (currentValue < 128) {
+        output.push(stringFromCharCode(currentValue));
+      }
+    }
+    const basicLength = output.length;
+    let handledCPCount = basicLength;
+    if (basicLength) {
+      output.push(delimiter);
+    }
+    while (handledCPCount < inputLength) {
+      let m = maxInt;
+      for (const currentValue of input) {
+        if (currentValue >= n && currentValue < m) {
+          m = currentValue;
+        }
+      }
+      const handledCPCountPlusOne = handledCPCount + 1;
+      if (m - n > floor((maxInt - delta) / handledCPCountPlusOne)) {
+        error("overflow");
+      }
+      delta += (m - n) * handledCPCountPlusOne;
+      n = m;
+      for (const currentValue of input) {
+        if (currentValue < n && ++delta > maxInt) {
+          error("overflow");
+        }
+        if (currentValue === n) {
+          let q = delta;
+          for (let k = base; ; k += base) {
+            const t = k <= bias ? tMin : k >= bias + tMax ? tMax : k - bias;
+            if (q < t) {
+              break;
+            }
+            const qMinusT = q - t;
+            const baseMinusT = base - t;
+            output.push(
+              stringFromCharCode(digitToBasic(t + qMinusT % baseMinusT, 0))
+            );
+            q = floor(qMinusT / baseMinusT);
+          }
+          output.push(stringFromCharCode(digitToBasic(q, 0)));
+          bias = adapt(delta, handledCPCountPlusOne, handledCPCount === basicLength);
+          delta = 0;
+          ++handledCPCount;
+        }
+      }
+      ++delta;
+      ++n;
+    }
+    return output.join("");
+  };
+  var toUnicode = function(input) {
+    return mapDomain(input, function(string) {
+      return regexPunycode.test(string) ? decode2(string.slice(4).toLowerCase()) : string;
+    });
+  };
+  var toASCII = function(input) {
+    return mapDomain(input, function(string) {
+      return regexNonASCII.test(string) ? "xn--" + encode2(string) : string;
+    });
+  };
+  var punycode = {
+    /**
+     * A string representing the current Punycode.js version number.
+     * @memberOf punycode
+     * @type String
+     */
+    "version": "2.3.1",
+    /**
+     * An object of methods to convert from JavaScript's internal character
+     * representation (UCS-2) to Unicode code points, and back.
+     * @see <https://mathiasbynens.be/notes/javascript-encoding>
+     * @memberOf punycode
+     * @type Object
+     */
+    "ucs2": {
+      "decode": ucs2decode,
+      "encode": ucs2encode
+    },
+    "decode": decode2,
+    "encode": encode2,
+    "toASCII": toASCII,
+    "toUnicode": toUnicode
+  };
+  var punycode_es6_default = punycode;
+
+  // frontend/node_modules/markdown-it/dist/markdown-it.mjs
+  var __defProp2 = Object.defineProperty;
+  var __exportAll = (all, flags) => {
+    let target = Object.setPrototypeOf({}, null);
+    for (var name in all) __defProp2(target, name, {
+      get: all[name],
+      enumerable: true
+    });
+    if (!(flags & 1)) __defProp2(target, Symbol.toStringTag, { value: "Module" });
+    return flags & 2 ? target : Object.preventExtensions(target);
+  };
+  var utils_exports = /* @__PURE__ */ __exportAll({
+    arrayReplaceAt: () => arrayReplaceAt,
+    asciiTrim: () => asciiTrim,
+    callable: () => callable,
+    escapeHtml: () => escapeHtml,
+    escapeRE: () => escapeRE,
+    fromCodePoint: () => fromCodePoint,
+    isMdAsciiPunct: () => isMdAsciiPunct,
+    isPunctChar: () => isPunctChar,
+    isPunctCharCode: () => isPunctCharCode,
+    isSpace: () => isSpace,
+    isValidEntityCode: () => isValidEntityCode,
+    isWhiteSpace: () => isWhiteSpace,
+    lib: () => lib,
+    normalizeReference: () => normalizeReference,
+    unescapeAll: () => unescapeAll,
+    unescapeMd: () => unescapeMd
+  });
+  function callable(cls) {
+    const wrapper = function(...args) {
+      return Reflect.construct(cls, args, new.target && new.target !== wrapper ? new.target : cls);
+    };
+    Object.defineProperty(wrapper, "name", { value: cls.name });
+    Object.setPrototypeOf(wrapper, cls);
+    wrapper.prototype = cls.prototype;
+    return wrapper;
+  }
+  function arrayReplaceAt(src, pos, newElements) {
+    return [].concat(src.slice(0, pos), newElements, src.slice(pos + 1));
+  }
+  function isValidEntityCode(c) {
+    if (c >= 55296 && c <= 57343) return false;
+    if (c >= 64976 && c <= 65007) return false;
+    if ((c & 65535) === 65535 || (c & 65535) === 65534) return false;
+    if (c >= 0 && c <= 8) return false;
+    if (c === 11) return false;
+    if (c >= 14 && c <= 31) return false;
+    if (c >= 127 && c <= 159) return false;
+    if (c > 1114111) return false;
+    return true;
+  }
+  function fromCodePoint(c) {
+    if (c > 65535) {
+      c -= 65536;
+      const surrogate1 = 55296 + (c >> 10);
+      const surrogate2 = 56320 + (c & 1023);
+      return String.fromCharCode(surrogate1, surrogate2);
+    }
+    return String.fromCharCode(c);
+  }
+  var UNESCAPE_MD_RE = /\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g;
+  var UNESCAPE_ALL_RE = new RegExp(`${UNESCAPE_MD_RE.source}|${/&([a-z#][a-z0-9]{1,31});/gi.source}`, "gi");
+  var DIGITAL_ENTITY_TEST_RE = /^#((?:x[a-f0-9]{1,8}|[0-9]{1,8}))$/i;
+  function replaceEntityPattern(match, name) {
+    if (name.charCodeAt(0) === 35 && DIGITAL_ENTITY_TEST_RE.test(name)) {
+      const code2 = name[1].toLowerCase() === "x" ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+      if (isValidEntityCode(code2)) return fromCodePoint(code2);
+      return match;
+    }
+    const decoded = decodeHTMLStrict(match);
+    if (decoded !== match) return decoded;
+    return match;
+  }
+  function unescapeMd(str) {
+    if (str.indexOf("\\") < 0) return str;
+    return str.replace(UNESCAPE_MD_RE, "$1");
+  }
+  function unescapeAll(str) {
+    if (str.indexOf("\\") < 0 && str.indexOf("&") < 0) return str;
+    return str.replace(UNESCAPE_ALL_RE, function(match, escaped, entity2) {
+      if (escaped) return escaped;
+      return replaceEntityPattern(match, entity2);
+    });
+  }
+  var HTML_ESCAPE_TEST_RE = /[&<>"]/;
+  var HTML_ESCAPE_REPLACE_RE = /[&<>"]/g;
+  var HTML_REPLACEMENTS = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;"
+  };
+  function replaceUnsafeChar(ch) {
+    return HTML_REPLACEMENTS[ch];
+  }
+  function escapeHtml(str) {
+    if (HTML_ESCAPE_TEST_RE.test(str)) return str.replace(HTML_ESCAPE_REPLACE_RE, replaceUnsafeChar);
+    return str;
+  }
+  var REGEXP_ESCAPE_RE = /[.?*+^$[\]\\(){}|-]/g;
+  function escapeRE(str) {
+    return str.replace(REGEXP_ESCAPE_RE, "\\$&");
+  }
+  function isSpace(code2) {
+    switch (code2) {
+      case 9:
+      case 32:
+        return true;
+    }
+    return false;
+  }
+  function isWhiteSpace(code2) {
+    if (code2 >= 8192 && code2 <= 8202) return true;
+    switch (code2) {
+      case 9:
+      case 10:
+      case 11:
+      case 12:
+      case 13:
+      case 32:
+      case 160:
+      case 5760:
+      case 8239:
+      case 8287:
+      case 12288:
+        return true;
+    }
+    return false;
+  }
+  function isPunctChar(ch) {
+    return P.test(ch) || S.test(ch);
+  }
+  function isPunctCharCode(code2) {
+    if (code2 < 128) return isMdAsciiPunct(code2);
+    return isPunctChar(fromCodePoint(code2));
+  }
+  function isMdAsciiPunct(ch) {
+    switch (ch) {
+      case 33:
+      case 34:
+      case 35:
+      case 36:
+      case 37:
+      case 38:
+      case 39:
+      case 40:
+      case 41:
+      case 42:
+      case 43:
+      case 44:
+      case 45:
+      case 46:
+      case 47:
+      case 58:
+      case 59:
+      case 60:
+      case 61:
+      case 62:
+      case 63:
+      case 64:
+      case 91:
+      case 92:
+      case 93:
+      case 94:
+      case 95:
+      case 96:
+      case 123:
+      case 124:
+      case 125:
+      case 126:
+        return true;
+      default:
+        return false;
+    }
+  }
+  function normalizeReference(str) {
+    str = asciiTrim(str).replace(/[ \t\n\r]+/g, " ");
+    return str.toLowerCase().toUpperCase();
+  }
+  function isAsciiTrimmable(c) {
+    return c === 32 || c === 9 || c === 10 || c === 13;
+  }
+  function asciiTrim(str) {
+    let start = 0;
+    for (; start < str.length; start++) if (!isAsciiTrimmable(str.charCodeAt(start))) break;
+    let end = str.length - 1;
+    for (; end >= start; end--) if (!isAsciiTrimmable(str.charCodeAt(end))) break;
+    return str.slice(start, end + 1);
+  }
+  var lib = {
+    mdurl: mdurl_exports,
+    ucmicro: build_exports
+  };
+  function parseLinkLabel(state, start, disableNested) {
+    var _state$linkLabelEnds, _state$imageLabelEnds;
+    const cache = disableNested ? (_state$linkLabelEnds = state.linkLabelEnds) !== null && _state$linkLabelEnds !== void 0 ? _state$linkLabelEnds : state.linkLabelEnds = {} : (_state$imageLabelEnds = state.imageLabelEnds) !== null && _state$imageLabelEnds !== void 0 ? _state$imageLabelEnds : state.imageLabelEnds = {};
+    const max = state.posMax;
+    const cached = cache[start];
+    if (cached !== void 0) return cached < max ? cached : -1;
+    const oldPos = state.pos;
+    let labelEnd = -1;
+    let level = 1;
+    state.pos = start + 1;
+    while (state.pos < max) {
+      var _cache$prevPos, _state$linkLabelEnds2;
+      const marker = state.src.charCodeAt(state.pos);
+      if (marker === 93) {
+        level--;
+        if (level === 0) {
+          labelEnd = state.pos;
+          break;
+        }
+      }
+      const prevPos = state.pos;
+      state.md.inline.skipToken(state);
+      if (marker !== 91) continue;
+      if (state.pos !== prevPos + 1) {
+        if (disableNested) break;
+        continue;
+      }
+      if (cache[prevPos] === -1) break;
+      const end = (_cache$prevPos = cache[prevPos]) !== null && _cache$prevPos !== void 0 ? _cache$prevPos : (_state$linkLabelEnds2 = state.linkLabelEnds) === null || _state$linkLabelEnds2 === void 0 ? void 0 : _state$linkLabelEnds2[prevPos];
+      if (end !== void 0 && end >= 0) state.pos = end;
+      level++;
+    }
+    state.pos = oldPos;
+    if (labelEnd >= 0 || max === state.src.length) cache[start] = labelEnd;
+    return labelEnd;
+  }
+  function parseLinkDestination(str, start, max) {
+    let code2;
+    let pos = start;
+    const result = {
+      ok: false,
+      pos: 0,
+      str: ""
+    };
+    if (str.charCodeAt(pos) === 60) {
+      pos++;
+      while (pos < max) {
+        code2 = str.charCodeAt(pos);
+        if (code2 === 10) return result;
+        if (code2 === 60) return result;
+        if (code2 === 62) {
+          result.pos = pos + 1;
+          result.str = unescapeAll(str.slice(start + 1, pos));
+          result.ok = true;
+          return result;
+        }
+        if (code2 === 92 && pos + 1 < max && isMdAsciiPunct(str.charCodeAt(pos + 1))) {
+          pos += 2;
+          continue;
+        }
+        pos++;
+      }
+      return result;
+    }
+    let level = 0;
+    while (pos < max) {
+      code2 = str.charCodeAt(pos);
+      if (code2 === 32) break;
+      if (code2 < 32 || code2 === 127) break;
+      if (code2 === 92 && pos + 1 < max && isMdAsciiPunct(str.charCodeAt(pos + 1))) {
+        pos += 2;
+        continue;
+      }
+      if (code2 === 40) {
+        level++;
+        if (level > 32) return result;
+      }
+      if (code2 === 41) {
+        if (level === 0) break;
+        level--;
+      }
+      pos++;
+    }
+    if (start === pos) return result;
+    if (level !== 0) return result;
+    result.str = unescapeAll(str.slice(start, pos));
+    result.pos = pos;
+    result.ok = true;
+    return result;
+  }
+  function parseLinkTitle(str, start, max, prev_state) {
+    let code2;
+    let pos = start;
+    const state = {
+      ok: false,
+      can_continue: false,
+      pos: 0,
+      str: "",
+      marker: 0
+    };
+    if (prev_state) {
+      state.str = prev_state.str;
+      state.marker = prev_state.marker;
+    } else {
+      if (pos >= max) return state;
+      let marker = str.charCodeAt(pos);
+      if (marker !== 34 && marker !== 39 && marker !== 40) return state;
+      start++;
+      pos++;
+      if (marker === 40) marker = 41;
+      state.marker = marker;
+    }
+    while (pos < max) {
+      code2 = str.charCodeAt(pos);
+      if (code2 === state.marker) {
+        state.pos = pos + 1;
+        state.str += unescapeAll(str.slice(start, pos));
+        state.ok = true;
+        return state;
+      } else if (code2 === 40 && state.marker === 41) return state;
+      else if (code2 === 92 && pos + 1 < max) pos++;
+      pos++;
+    }
+    state.can_continue = true;
+    state.str += unescapeAll(str.slice(start, pos));
+    return state;
+  }
+  var helpers_exports = /* @__PURE__ */ __exportAll({
+    parseLinkDestination: () => parseLinkDestination,
+    parseLinkLabel: () => parseLinkLabel,
+    parseLinkTitle: () => parseLinkTitle
+  });
+  var Token = class {
+    constructor(type, tag, nesting) {
+      this.map = null;
+      this.level = 0;
+      this.children = null;
+      this.content = "";
+      this.markup = "";
+      this.info = "";
+      this.block = false;
+      this.hidden = false;
+      this.type = type;
+      this.tag = tag;
+      this.attrs = null;
+      this.nesting = nesting;
+      this.meta = null;
+    }
+    /**
+    * Search attribute index by name.
+    */
+    attrIndex(name) {
+      if (!this.attrs) return -1;
+      const attrs = this.attrs;
+      for (let i = 0, len = attrs.length; i < len; i++) if (attrs[i][0] === name) return i;
+      return -1;
+    }
+    /**
+    * Add `[ name, value ]` attribute to list. Init attrs if necessary
+    */
+    attrPush(attrData) {
+      if (this.attrs) this.attrs.push(attrData);
+      else this.attrs = [attrData];
+    }
+    /**
+    * Set `name` attribute to `value`. Override old value if exists.
+    */
+    attrSet(name, value) {
+      const idx = this.attrIndex(name);
+      const attrData = [name, value];
+      if (idx < 0) this.attrPush(attrData);
+      else this.attrs[idx] = attrData;
+    }
+    /**
+    * Get the value of attribute `name`, or null if it does not exist.
+    */
+    attrGet(name) {
+      const idx = this.attrIndex(name);
+      let value = null;
+      if (idx >= 0) value = this.attrs[idx][1];
+      return value;
+    }
+    /**
+    * Join value to existing attribute via space. Or create new attribute if not
+    * exists. Useful to operate with token classes.
+    */
+    attrJoin(name, value) {
+      const idx = this.attrIndex(name);
+      if (idx < 0) this.attrPush([name, value]);
+      else this.attrs[idx][1] = `${this.attrs[idx][1]} ${value}`;
+    }
+  };
+  function _typeof(o) {
+    "@babel/helpers - typeof";
+    return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function(o2) {
+      return typeof o2;
+    } : function(o2) {
+      return o2 && "function" == typeof Symbol && o2.constructor === Symbol && o2 !== Symbol.prototype ? "symbol" : typeof o2;
+    }, _typeof(o);
+  }
+  function toPrimitive(t, e) {
+    if ("object" != _typeof(t) || !t) return t;
+    var r;
+    if ("undefined" != typeof Symbol && void 0 !== (r = t[Symbol.toPrimitive])) {
+      var i = r.call(t, e || "default");
+      if ("object" != _typeof(i)) return i;
+      throw new TypeError("@@toPrimitive must return a primitive value.");
+    }
+    return ("string" === e ? String : Number)(t);
+  }
+  function toPropertyKey(t) {
+    var i = toPrimitive(t, "string");
+    return "symbol" == _typeof(i) ? i : i + "";
+  }
+  function _defineProperty(e, r, t) {
+    return (r = toPropertyKey(r)) in e ? Object.defineProperty(e, r, {
+      value: t,
+      enumerable: true,
+      configurable: true,
+      writable: true
+    }) : e[r] = t, e;
+  }
+  var Ruler = class {
+    constructor() {
+      _defineProperty(
+        this,
+        /** @internal */
+        "__rules__",
+        []
+      );
+      _defineProperty(
+        this,
+        /** @internal */
+        "__cache__",
+        null
+      );
+    }
+    /** @internal */
+    __find__(name) {
+      for (let i = 0; i < this.__rules__.length; i++) if (this.__rules__[i].name === name) return i;
+      return -1;
+    }
+    /** @internal */
+    __compile__() {
+      const chains = /* @__PURE__ */ new Set();
+      this.__rules__.forEach((rule) => {
+        if (!rule.enabled) return;
+        rule.alt.forEach((altName) => {
+          if (altName) chains.add(altName);
+        });
+      });
+      this.__cache__ = /* @__PURE__ */ Object.create(null);
+      this.__cache__[""] = [];
+      this.__rules__.forEach((rule) => {
+        if (rule.enabled) this.__cache__[""].push(rule.fn);
+      });
+      chains.forEach((chain) => {
+        this.__cache__[chain] = [];
+        this.__rules__.forEach((rule) => {
+          if (rule.enabled && rule.alt.indexOf(chain) >= 0) this.__cache__[chain].push(rule.fn);
+        });
+      });
+    }
+    /**
+    * Replace rule by name with new function & options. Throws error if name not
+    * found.
+    *
+    * @example Replace existing typographer replacement rule with new one
+    * ```javascript
+    * import MarkdownIt from 'markdown-it'
+    * const md = new MarkdownIt()
+    *
+    * md.core.ruler.at('replacements', function replace(state) {
+    *   //...
+    * });
+    * ```
+    */
+    at(name, fn, options = {}) {
+      const index = this.__find__(name);
+      if (index === -1) throw new Error(`Parser rule not found: ${name}`);
+      this.__rules__[index].fn = fn;
+      this.__rules__[index].alt = options.alt || [];
+      this.__cache__ = null;
+    }
+    /**
+    * Add new rule to chain before one with given name. See also
+    * {@link Ruler.after}, {@link Ruler.push}.
+    *
+    * @example
+    * ```javascript
+    * import MarkdownIt from 'markdown-it'
+    * const md = new MarkdownIt()
+    *
+    * md.block.ruler.before('paragraph', 'my_rule', function replace(state) {
+    *   //...
+    * });
+    * ```
+    */
+    before(beforeName, ruleName, fn, options = {}) {
+      const index = this.__find__(beforeName);
+      if (index === -1) throw new Error(`Parser rule not found: ${beforeName}`);
+      this.__rules__.splice(index, 0, {
+        name: ruleName,
+        enabled: true,
+        fn,
+        alt: options.alt || []
+      });
+      this.__cache__ = null;
+    }
+    /**
+    * Add new rule to chain after one with given name. See also
+    * {@link Ruler.before}, {@link Ruler.push}.
+    *
+    * @example
+    * ```javascript
+    * import MarkdownIt from 'markdown-it'
+    * const md = new MarkdownIt()
+    *
+    * md.inline.ruler.after('text', 'my_rule', function replace(state) {
+    *   //...
+    * });
+    * ```
+    */
+    after(afterName, ruleName, fn, options = {}) {
+      const index = this.__find__(afterName);
+      if (index === -1) throw new Error(`Parser rule not found: ${afterName}`);
+      this.__rules__.splice(index + 1, 0, {
+        name: ruleName,
+        enabled: true,
+        fn,
+        alt: options.alt || []
+      });
+      this.__cache__ = null;
+    }
+    /**
+    * Push new rule to the end of chain. See also
+    * {@link Ruler.before}, {@link Ruler.after}.
+    *
+    * @example
+    * ```javascript
+    * import MarkdownIt from 'markdown-it'
+    * const md = new MarkdownIt()
+    *
+    * md.core.ruler.push('my_rule', function replace(state) {
+    *   //...
+    * });
+    * ```
+    */
+    push(ruleName, fn, options = {}) {
+      this.__rules__.push({
+        name: ruleName,
+        enabled: true,
+        fn,
+        alt: options.alt || []
+      });
+      this.__cache__ = null;
+    }
+    /**
+    * Enable rules with given names. If any rule name not found - throw Error.
+    * Errors can be disabled by second param.
+    *
+    * See also {@link Ruler.disable}, {@link Ruler.enableOnly}.
+    *
+    * Returns list of found rule names (if no exception happened).
+    */
+    enable(list2, ignoreInvalid = false) {
+      if (!Array.isArray(list2)) list2 = [list2];
+      const result = [];
+      list2.forEach((name) => {
+        const idx = this.__find__(name);
+        if (idx < 0) {
+          if (ignoreInvalid) return;
+          throw new Error(`Rules manager: invalid rule name ${name}`);
+        }
+        this.__rules__[idx].enabled = true;
+        result.push(name);
+      });
+      this.__cache__ = null;
+      return result;
+    }
+    /**
+    * Enable rules with given names, and disable everything else. If any rule name
+    * not found - throw Error. Errors can be disabled by second param.
+    *
+    * See also {@link Ruler.disable}, {@link Ruler.enable}.
+    */
+    enableOnly(list2, ignoreInvalid = false) {
+      if (!Array.isArray(list2)) list2 = [list2];
+      this.__rules__.forEach((rule) => {
+        rule.enabled = false;
+      });
+      this.enable(list2, ignoreInvalid);
+    }
+    /**
+    * Disable rules with given names. If any rule name not found - throw Error.
+    * Errors can be disabled by second param.
+    *
+    * See also {@link Ruler.enable}, {@link Ruler.enableOnly}.
+    *
+    * Returns list of found rule names (if no exception happened).
+    */
+    disable(list2, ignoreInvalid = false) {
+      if (!Array.isArray(list2)) list2 = [list2];
+      const result = [];
+      list2.forEach((name) => {
+        const idx = this.__find__(name);
+        if (idx < 0) {
+          if (ignoreInvalid) return;
+          throw new Error(`Rules manager: invalid rule name ${name}`);
+        }
+        this.__rules__[idx].enabled = false;
+        result.push(name);
+      });
+      this.__cache__ = null;
+      return result;
+    }
+    /**
+    * Return array of active functions (rules) for given chain name. It analyzes
+    * rules configuration, compiles caches if not exists and returns result.
+    *
+    * Default chain name is `''` (empty string). It can't be skipped. That's
+    * done intentionally, to keep signature monomorphic for high speed.
+    */
+    getRules(chainName) {
+      if (!this.__cache__) this.__compile__();
+      return this.__cache__[chainName] || [];
+    }
+  };
+  var default_rules = {};
+  default_rules.code_inline = function(tokens, idx, options, env, slf) {
+    const token = tokens[idx];
+    return `<code${slf.renderAttrs(token)}>${escapeHtml(token.content)}</code>`;
+  };
+  default_rules.code_block = function(tokens, idx, options, env, slf) {
+    const token = tokens[idx];
+    return `<pre${slf.renderAttrs(token)}><code>${escapeHtml(tokens[idx].content)}</code></pre>
+`;
+  };
+  default_rules.fence = function(tokens, idx, options, env, slf) {
+    const token = tokens[idx];
+    const info = token.info ? unescapeAll(token.info).trim() : "";
+    let langName = "";
+    let langAttrs = "";
+    if (info) {
+      const arr = info.split(/(\s+)/g);
+      langName = arr[0];
+      langAttrs = arr.slice(2).join("");
+    }
+    let highlighted;
+    if (options.highlight) highlighted = options.highlight(token.content, langName, langAttrs) || escapeHtml(token.content);
+    else highlighted = escapeHtml(token.content);
+    if (highlighted.indexOf("<pre") === 0) return highlighted + "\n";
+    if (info) {
+      const i = token.attrIndex("class");
+      const tmpAttrs = token.attrs ? token.attrs.slice() : [];
+      if (i < 0) tmpAttrs.push(["class", `${options.langPrefix}${langName}`]);
+      else {
+        tmpAttrs[i] = [tmpAttrs[i][0], tmpAttrs[i][1]];
+        tmpAttrs[i][1] += ` ${options.langPrefix}${langName}`;
+      }
+      const tmpToken = { attrs: tmpAttrs };
+      return `<pre><code${slf.renderAttrs(tmpToken)}>${highlighted}</code></pre>
+`;
+    }
+    return `<pre><code${slf.renderAttrs(token)}>${highlighted}</code></pre>
+`;
+  };
+  default_rules.image = function(tokens, idx, options, env, slf) {
+    const token = tokens[idx];
+    token.attrs[token.attrIndex("alt")][1] = slf.renderInlineAsText(token.children, options, env);
+    return slf.renderToken(tokens, idx, options);
+  };
+  default_rules.hardbreak = function(tokens, idx, options) {
+    return options.xhtmlOut ? "<br />\n" : "<br>\n";
+  };
+  default_rules.softbreak = function(tokens, idx, options) {
+    return options.breaks ? options.xhtmlOut ? "<br />\n" : "<br>\n" : "\n";
+  };
+  default_rules.text = function(tokens, idx) {
+    return escapeHtml(tokens[idx].content);
+  };
+  default_rules.html_block = function(tokens, idx) {
+    return tokens[idx].content;
+  };
+  default_rules.html_inline = function(tokens, idx) {
+    return tokens[idx].content;
+  };
+  var Renderer = class {
+    constructor() {
+      _defineProperty(
+        this,
+        /**
+        * Contains render rules for tokens. Can be updated and extended.
+        *
+        * See [source code](https://github.com/markdown-it/markdown-it/blob/master/src/renderer.ts)
+        * for more details and examples.
+        *
+        * @example Custom render rules
+        * ```javascript
+        * import MarkdownIt from 'markdown-it'
+        * const md = new MarkdownIt()
+        *
+        * md.renderer.rules.strong_open  = function () { return '<b>'; };
+        * md.renderer.rules.strong_close = function () { return '</b>'; };
+        *
+        * const result = md.renderInline(...);
+        * ```
+        *
+        * @example Each rule is called as independent static function with fixed signature
+        * ```javascript
+        * function my_token_render(tokens, idx, options, env, renderer) {
+        *   // ...
+        *   return renderedHTML;
+        * }
+        * ```
+        */
+        "rules",
+        Object.assign({}, default_rules)
+      );
+    }
+    /**
+    * Render token attributes to string.
+    */
+    renderAttrs(token) {
+      let i, l, result;
+      if (!token.attrs) return "";
+      result = "";
+      for (i = 0, l = token.attrs.length; i < l; i++) result += ` ${escapeHtml(token.attrs[i][0])}="${escapeHtml(String(token.attrs[i][1]))}"`;
+      return result;
+    }
+    /**
+    * Default token renderer. Can be overriden by custom function
+    * in {@link Renderer.rules}.
+    */
+    renderToken(tokens, idx, options) {
+      const token = tokens[idx];
+      let result = "";
+      if (token.hidden) return "";
+      let prev = idx - 1;
+      while (prev >= 0 && tokens[prev].hidden && tokens[prev].nesting === 0) prev--;
+      if (token.block && token.nesting !== -1 && prev >= 0 && tokens[prev].hidden && tokens[prev].nesting === -1) result += "\n";
+      result += (token.nesting === -1 ? "</" : "<") + token.tag;
+      result += this.renderAttrs(token);
+      if (token.nesting === 0 && options.xhtmlOut) result += " /";
+      let needLf = false;
+      if (token.block) {
+        needLf = true;
+        if (token.nesting === 1) {
+          let next = idx + 1;
+          while (next < tokens.length && tokens[next].hidden && tokens[next].nesting === 0) next++;
+          if (next < tokens.length) {
+            const nextToken = tokens[next];
+            if (nextToken.type === "inline" || nextToken.hidden) needLf = false;
+            else if (nextToken.nesting === -1 && nextToken.tag === token.tag) needLf = false;
+          }
+        }
+      }
+      result += needLf ? ">\n" : ">";
+      return result;
+    }
+    /**
+    * The same as {@link Renderer.render}, but for single token of `inline` type.
+    */
+    renderInline(tokens, options, env) {
+      let result = "";
+      const rules = this.rules;
+      for (let i = 0, len = tokens.length; i < len; i++) {
+        const type = tokens[i].type;
+        if (typeof rules[type] !== "undefined") result += rules[type](tokens, i, options, env, this);
+        else result += this.renderToken(tokens, i, options);
+      }
+      return result;
+    }
+    /**
+    * Special kludge for image `alt` attributes to conform CommonMark spec.
+    * Don't try to use it! Spec requires to show `alt` content with stripped markup,
+    * instead of simple escaping.
+    */
+    renderInlineAsText(tokens, options, env) {
+      let result = "";
+      for (let i = 0, len = tokens.length; i < len; i++) switch (tokens[i].type) {
+        case "text":
+        case "code_inline":
+          result += tokens[i].content;
+          break;
+        case "image":
+          result += this.renderInlineAsText(tokens[i].children, options, env);
+          break;
+        case "html_inline":
+        case "html_block":
+          result += tokens[i].content;
+          break;
+        case "softbreak":
+        case "hardbreak":
+          result += "\n";
+      }
+      return result;
+    }
+    /**
+    * Takes token stream and generates HTML. Probably, you will never need to call
+    * this method directly.
+    */
+    render(tokens, options, env) {
+      let result = "";
+      const rules = this.rules;
+      for (let i = 0, len = tokens.length; i < len; i++) {
+        const type = tokens[i].type;
+        if (type === "inline") result += this.renderInline(tokens[i].children, options, env);
+        else if (typeof rules[type] !== "undefined") result += rules[type](tokens, i, options, env, this);
+        else result += this.renderToken(tokens, i, options);
+      }
+      return result;
+    }
+  };
+  var StateCore = class {
+    constructor(src, md, env) {
+      _defineProperty(this, "tokens", []);
+      _defineProperty(this, "inlineMode", false);
+      _defineProperty(this, "Token", Token);
+      this.src = src;
+      this.env = env;
+      this.md = md;
+    }
+  };
+  var UNNORMALIZED_NEWLINE_RE = /\r\n?/g;
+  var NULL_RE = /\0/g;
+  function normalize(state) {
+    let str = state.src;
+    if (str.indexOf("\r") >= 0) str = str.replace(UNNORMALIZED_NEWLINE_RE, "\n");
+    if (str.indexOf("\0") >= 0) str = str.replace(NULL_RE, "�");
+    state.src = str;
+  }
+  function block(state) {
+    let token;
+    if (state.inlineMode) {
+      token = new state.Token("inline", "", 0);
+      token.content = state.src;
+      token.map = [0, 1];
+      token.children = [];
+      state.tokens.push(token);
+    } else state.md.block.parse(state.src, state.md, state.env, state.tokens);
+  }
+  function strip_references(state) {
+    const tokens = state.tokens;
+    let last = 0;
+    for (let curr = 0; curr < tokens.length; curr++) {
+      if (tokens[curr].type === "reference_definition") continue;
+      if (curr !== last) tokens[last] = tokens[curr];
+      last++;
+    }
+    if (tokens.length !== last) tokens.length = last;
+  }
+  function inline(state) {
+    var _state$env;
+    const tokens = state.tokens;
+    if ((_state$env = state.env) === null || _state$env === void 0 ? void 0 : _state$env.references) state.env.referenceBudget = Math.max(1e5, state.src.length);
+    for (let i = 0, l = tokens.length; i < l; i++) {
+      const tok = tokens[i];
+      if (tok.type === "inline") state.md.inline.parse(tok.content, state.md, state.env, tok.children);
+    }
+  }
+  function isLinkOpen$1(str) {
+    return /^<a[>\s]/i.test(str);
+  }
+  function isLinkClose$1(str) {
+    return /^<\/a\s*>/i.test(str);
+  }
+  function linkify$1(state) {
+    const blockTokens = state.tokens;
+    if (!state.md.options.linkify) return;
+    for (let j = 0, l = blockTokens.length; j < l; j++) {
+      if (blockTokens[j].type !== "inline" || !state.md.linkify.test(blockTokens[j].content)) continue;
+      const tokens = blockTokens[j].children;
+      const replacements = [];
+      let htmlLinkLevel = 0;
+      for (let i = tokens.length - 1; i >= 0; i--) {
+        const currentToken = tokens[i];
+        if (currentToken.type === "link_close") {
+          i--;
+          while (tokens[i].level !== currentToken.level && tokens[i].type !== "link_open") i--;
+          continue;
+        }
+        if (currentToken.type === "html_inline") {
+          if (isLinkOpen$1(currentToken.content) && htmlLinkLevel > 0) htmlLinkLevel--;
+          if (isLinkClose$1(currentToken.content)) htmlLinkLevel++;
+        }
+        if (htmlLinkLevel > 0) continue;
+        if (currentToken.type === "text" && state.md.linkify.test(currentToken.content)) {
+          const text2 = currentToken.content;
+          let links = state.md.linkify.match(text2);
+          const nodes = [];
+          let level = currentToken.level;
+          let lastPos = 0;
+          if (links.length > 0 && links[0].index === 0 && i > 0 && tokens[i - 1].type === "text_special") links = links.slice(1);
+          for (let ln = 0; ln < links.length; ln++) {
+            const url = links[ln].url;
+            const fullUrl = state.md.normalizeLink(url);
+            if (!state.md.validateLink(fullUrl)) continue;
+            let urlText = links[ln].text;
+            if (!links[ln].schema) urlText = state.md.normalizeLinkText(`http://${urlText}`).replace(/^http:\/\//, "");
+            else if (links[ln].schema === "mailto:" && !/^mailto:/i.test(urlText)) urlText = state.md.normalizeLinkText(`mailto:${urlText}`).replace(/^mailto:/, "");
+            else urlText = state.md.normalizeLinkText(urlText);
+            const pos = links[ln].index;
+            if (pos > lastPos) {
+              const token = new state.Token("text", "", 0);
+              token.content = text2.slice(lastPos, pos);
+              token.level = level;
+              nodes.push(token);
+            }
+            const token_o = new state.Token("link_open", "a", 1);
+            token_o.attrs = [["href", fullUrl]];
+            token_o.level = level++;
+            token_o.markup = "linkify";
+            token_o.info = "auto";
+            nodes.push(token_o);
+            const token_t = new state.Token("text", "", 0);
+            token_t.content = urlText;
+            token_t.level = level;
+            nodes.push(token_t);
+            const token_c = new state.Token("link_close", "a", -1);
+            token_c.level = --level;
+            token_c.markup = "linkify";
+            token_c.info = "auto";
+            nodes.push(token_c);
+            lastPos = links[ln].lastIndex;
+          }
+          if (lastPos < text2.length) {
+            const token = new state.Token("text", "", 0);
+            token.content = text2.slice(lastPos);
+            token.level = level;
+            nodes.push(token);
+          }
+          replacements.push({
+            index: i,
+            nodes
+          });
+        }
+      }
+      if (replacements.length > 0) {
+        let newTokensLength = tokens.length;
+        for (const replacement of replacements) newTokensLength += replacement.nodes.length - 1;
+        const newTokens = new Array(newTokensLength);
+        let replacementIndex = 0;
+        let newTokenIndex = 0;
+        replacements.reverse();
+        for (let i = 0; i < tokens.length; i++) {
+          const replacement = replacements[replacementIndex];
+          if ((replacement === null || replacement === void 0 ? void 0 : replacement.index) === i) {
+            for (const node of replacement.nodes) newTokens[newTokenIndex++] = node;
+            replacementIndex++;
+          } else newTokens[newTokenIndex++] = tokens[i];
+        }
+        blockTokens[j].children = newTokens;
+      }
+    }
+  }
+  var RARE_RE = /\+-|\.\.|\?\?\?\?|!!!!|,,|--/;
+  var SCOPED_ABBR_TEST_RE = /\((c|tm|r)\)/i;
+  var SCOPED_ABBR_RE = /\((c|tm|r)\)/gi;
+  var SCOPED_ABBR = {
+    c: "©",
+    r: "®",
+    tm: "™"
+  };
+  function replaceFn(match, name) {
+    return SCOPED_ABBR[name.toLowerCase()];
+  }
+  function replace_scoped(inlineTokens) {
+    let inside_autolink = 0;
+    for (let i = inlineTokens.length - 1; i >= 0; i--) {
+      const token = inlineTokens[i];
+      if (token.type === "text" && !inside_autolink) token.content = token.content.replace(SCOPED_ABBR_RE, replaceFn);
+      if (token.type === "link_open" && token.info === "auto") inside_autolink--;
+      if (token.type === "link_close" && token.info === "auto") inside_autolink++;
+    }
+  }
+  function replace_rare(inlineTokens) {
+    let inside_autolink = 0;
+    for (let i = inlineTokens.length - 1; i >= 0; i--) {
+      const token = inlineTokens[i];
+      if (token.type === "text" && !inside_autolink) {
+        if (RARE_RE.test(token.content)) token.content = token.content.replace(/\+-/g, "±").replace(/\.{2,}/g, "…").replace(/([?!])…/g, "$1..").replace(/([?!]){4,}/g, "$1$1$1").replace(/,{2,}/g, ",").replace(/(^|[^-])---(?=[^-]|$)/gm, "$1—").replace(/(^|\s)--(?=\s|$)/gm, "$1–").replace(/(^|[^-\s])--(?=[^-\s]|$)/gm, "$1–");
+      }
+      if (token.type === "link_open" && token.info === "auto") inside_autolink--;
+      if (token.type === "link_close" && token.info === "auto") inside_autolink++;
+    }
+  }
+  function replace(state) {
+    let blkIdx;
+    if (!state.md.options.typographer) return;
+    for (blkIdx = state.tokens.length - 1; blkIdx >= 0; blkIdx--) {
+      if (state.tokens[blkIdx].type !== "inline") continue;
+      if (SCOPED_ABBR_TEST_RE.test(state.tokens[blkIdx].content)) replace_scoped(state.tokens[blkIdx].children);
+      if (RARE_RE.test(state.tokens[blkIdx].content)) replace_rare(state.tokens[blkIdx].children);
+    }
+  }
+  var QUOTE_TEST_RE = /['"]/;
+  var QUOTE_RE = /['"]/g;
+  var APOSTROPHE = "’";
+  var MAX_OPENERS = 1e3;
+  function truncateStack(stack, heads, length) {
+    while (stack.length > length) {
+      const item = stack.pop();
+      if (item.isSingleQuote) heads.single = item.prevSameQuoteIdx;
+      else heads.double = item.prevSameQuoteIdx;
+    }
+  }
+  function addReplacement(replacements, tokenIdx, pos, ch) {
+    if (!replacements[tokenIdx]) replacements[tokenIdx] = [];
+    replacements[tokenIdx].push({
+      pos,
+      ch
+    });
+  }
+  function applyReplacements(str, replacements) {
+    let result = "";
+    let lastPos = 0;
+    replacements.sort((a, b) => a.pos - b.pos);
+    for (let i = 0; i < replacements.length; i++) {
+      const replacement = replacements[i];
+      result += str.slice(lastPos, replacement.pos) + replacement.ch;
+      lastPos = replacement.pos + 1;
+    }
+    return result + str.slice(lastPos);
+  }
+  function process_inlines(tokens, state) {
+    let j;
+    const stack = [];
+    const heads = {
+      single: -1,
+      double: -1
+    };
+    const replacements = {};
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      const thisLevel = tokens[i].level;
+      for (j = stack.length - 1; j >= 0; j--) if (stack[j].level <= thisLevel) break;
+      truncateStack(stack, heads, j + 1);
+      if (token.type !== "text") continue;
+      const text2 = token.content;
+      let pos = 0;
+      const max = text2.length;
+      OUTER: while (pos < max) {
+        QUOTE_RE.lastIndex = pos;
+        const t = QUOTE_RE.exec(text2);
+        if (!t) break;
+        let canOpen = true;
+        let canClose = true;
+        pos = t.index + 1;
+        const isSingle = t[0] === "'";
+        let lastChar = 32;
+        if (t.index - 1 >= 0) lastChar = text2.charCodeAt(t.index - 1);
+        else for (j = i - 1; j >= 0; j--) {
+          if (tokens[j].type === "softbreak" || tokens[j].type === "hardbreak") break;
+          if (!tokens[j].content) continue;
+          lastChar = tokens[j].content.charCodeAt(tokens[j].content.length - 1);
+          break;
+        }
+        let nextChar = 32;
+        if (pos < max) nextChar = text2.charCodeAt(pos);
+        else for (j = i + 1; j < tokens.length; j++) {
+          if (tokens[j].type === "softbreak" || tokens[j].type === "hardbreak") break;
+          if (!tokens[j].content) continue;
+          nextChar = tokens[j].content.charCodeAt(0);
+          break;
+        }
+        const isLastPunctChar = isPunctCharCode(lastChar);
+        const isNextPunctChar = isPunctCharCode(nextChar);
+        const isLastWhiteSpace = isWhiteSpace(lastChar);
+        const isNextWhiteSpace = isWhiteSpace(nextChar);
+        if (isNextWhiteSpace) canOpen = false;
+        else if (isNextPunctChar) {
+          if (!(isLastWhiteSpace || isLastPunctChar)) canOpen = false;
+        }
+        if (isLastWhiteSpace) canClose = false;
+        else if (isLastPunctChar) {
+          if (!(isNextWhiteSpace || isNextPunctChar)) canClose = false;
+        }
+        if (nextChar === 34 && t[0] === '"') {
+          if (lastChar >= 48 && lastChar <= 57) canClose = canOpen = false;
+        }
+        if (canOpen && canClose) {
+          canOpen = isLastPunctChar;
+          canClose = isNextPunctChar;
+        }
+        if (!canOpen && !canClose) {
+          if (isSingle) addReplacement(replacements, i, t.index, APOSTROPHE);
+          continue;
+        }
+        if (canClose) {
+          j = isSingle ? heads.single : heads.double;
+          if (j >= 0 && stack[j].level === thisLevel) {
+            const item = stack[j];
+            let openQuote;
+            let closeQuote;
+            if (isSingle) {
+              openQuote = state.md.options.quotes[2];
+              closeQuote = state.md.options.quotes[3];
+            } else {
+              openQuote = state.md.options.quotes[0];
+              closeQuote = state.md.options.quotes[1];
+            }
+            addReplacement(replacements, i, t.index, closeQuote);
+            addReplacement(replacements, item.tokenIdx, item.contentPos, openQuote);
+            truncateStack(stack, heads, j);
+            continue OUTER;
+          }
+        }
+        if (canOpen) {
+          if (stack.length >= MAX_OPENERS) return;
+          stack.push({
+            tokenIdx: i,
+            contentPos: t.index,
+            isSingleQuote: isSingle,
+            level: thisLevel,
+            prevSameQuoteIdx: isSingle ? heads.single : heads.double
+          });
+          if (isSingle) heads.single = stack.length - 1;
+          else heads.double = stack.length - 1;
+        } else if (canClose && isSingle) addReplacement(replacements, i, t.index, APOSTROPHE);
+      }
+    }
+    Object.keys(replacements).forEach(function(tokenIdx) {
+      const idx = Number(tokenIdx);
+      tokens[idx].content = applyReplacements(tokens[idx].content, replacements[tokenIdx]);
+    });
+  }
+  function smartquotes(state) {
+    if (!state.md.options.typographer) return;
+    for (let blkIdx = state.tokens.length - 1; blkIdx >= 0; blkIdx--) {
+      if (state.tokens[blkIdx].type !== "inline" || !QUOTE_TEST_RE.test(state.tokens[blkIdx].content)) continue;
+      process_inlines(state.tokens[blkIdx].children, state);
+    }
+  }
+  function join_alt(tokens) {
+    let curr, last;
+    const max = tokens.length;
+    for (curr = 0; curr < max; curr++) if (tokens[curr].type === "text_special") tokens[curr].type = "text";
+    for (curr = last = 0; curr < max; curr++) if (tokens[curr].type === "text" && curr + 1 < max && tokens[curr + 1].type === "text") tokens[curr + 1].content = tokens[curr].content + tokens[curr + 1].content;
+    else {
+      if (curr !== last) tokens[last] = tokens[curr];
+      last++;
+    }
+    if (curr !== last) tokens.length = last;
+  }
+  function text_join(state) {
+    let curr, last;
+    const blockTokens = state.tokens;
+    const l = blockTokens.length;
+    for (let j = 0; j < l; j++) {
+      if (blockTokens[j].type !== "inline") continue;
+      const tokens = blockTokens[j].children;
+      const max = tokens.length;
+      for (curr = 0; curr < max; curr++) {
+        if (tokens[curr].type === "text_special") tokens[curr].type = "text";
+        if (tokens[curr].children) join_alt(tokens[curr].children);
+      }
+      for (curr = last = 0; curr < max; curr++) if (tokens[curr].type === "text" && curr + 1 < max && tokens[curr + 1].type === "text") tokens[curr + 1].content = tokens[curr].content + tokens[curr + 1].content;
+      else {
+        if (curr !== last) tokens[last] = tokens[curr];
+        last++;
+      }
+      if (curr !== last) tokens.length = last;
+    }
+  }
+  var _rules$2 = [
+    ["normalize", normalize],
+    ["block", block],
+    ["strip_references", strip_references],
+    ["inline", inline],
+    ["linkify", linkify$1],
+    ["replacements", replace],
+    ["smartquotes", smartquotes],
+    ["text_join", text_join]
+  ];
+  var ParserCore = class {
+    constructor() {
+      _defineProperty(
+        this,
+        /**
+        * {@link Ruler} instance. Keep configuration of core rules.
+        */
+        "ruler",
+        new Ruler()
+      );
+      _defineProperty(this, "State", StateCore);
+      for (let i = 0; i < _rules$2.length; i++) this.ruler.push(_rules$2[i][0], _rules$2[i][1]);
+    }
+    /**
+    * Executes core chain rules.
+    */
+    process(state) {
+      const rules = this.ruler.getRules("");
+      for (let i = 0, l = rules.length; i < l; i++) rules[i](state);
+    }
+  };
+  var StateBlock = class {
+    constructor(src, md, env, tokens) {
+      _defineProperty(this, "bMarks", []);
+      _defineProperty(this, "eMarks", []);
+      _defineProperty(this, "tShift", []);
+      _defineProperty(this, "sCount", []);
+      _defineProperty(this, "bsCount", []);
+      _defineProperty(this, "blkIndent", 0);
+      _defineProperty(this, "line", 0);
+      _defineProperty(this, "lineMax", 0);
+      _defineProperty(this, "tight", false);
+      _defineProperty(this, "listIndent", -1);
+      _defineProperty(this, "afterReference", false);
+      _defineProperty(this, "parentType", "root");
+      _defineProperty(this, "level", 0);
+      _defineProperty(this, "Token", Token);
+      this.src = src;
+      this.md = md;
+      this.env = env;
+      this.tokens = tokens;
+      const s = this.src;
+      for (let start = 0, pos = 0, indent = 0, offset = 0, len = s.length, indent_found = false; pos < len; pos++) {
+        const ch = s.charCodeAt(pos);
+        if (!indent_found) {
+          if (isSpace(ch)) {
+            indent++;
+            if (ch === 9) offset += 4 - offset % 4;
+            else offset++;
+            continue;
+          } else indent_found = true;
+        }
+        if (ch === 10 || pos === len - 1) {
+          if (ch !== 10) pos++;
+          this.bMarks.push(start);
+          this.eMarks.push(pos);
+          this.tShift.push(indent);
+          this.sCount.push(offset);
+          this.bsCount.push(0);
+          indent_found = false;
+          indent = 0;
+          offset = 0;
+          start = pos + 1;
+        }
+      }
+      this.bMarks.push(s.length);
+      this.eMarks.push(s.length);
+      this.tShift.push(0);
+      this.sCount.push(0);
+      this.bsCount.push(0);
+      this.lineMax = this.bMarks.length - 1;
+    }
+    push(type, tag, nesting) {
+      const token = new Token(type, tag, nesting);
+      token.block = true;
+      if (nesting < 0) this.level--;
+      token.level = this.level;
+      if (nesting > 0) this.level++;
+      this.tokens.push(token);
+      return token;
+    }
+    isEmpty(line) {
+      return this.bMarks[line] + this.tShift[line] >= this.eMarks[line];
+    }
+    skipEmptyLines(from) {
+      for (let max = this.lineMax; from < max; from++) if (this.bMarks[from] + this.tShift[from] < this.eMarks[from]) break;
+      return from;
+    }
+    skipSpaces(pos) {
+      for (let max = this.src.length; pos < max; pos++) if (!isSpace(this.src.charCodeAt(pos))) break;
+      return pos;
+    }
+    skipSpacesBack(pos, min) {
+      if (pos <= min) return pos;
+      while (pos > min) if (!isSpace(this.src.charCodeAt(--pos))) return pos + 1;
+      return pos;
+    }
+    skipChars(pos, code2) {
+      for (let max = this.src.length; pos < max; pos++) if (this.src.charCodeAt(pos) !== code2) break;
+      return pos;
+    }
+    skipCharsBack(pos, code2, min) {
+      if (pos <= min) return pos;
+      while (pos > min) if (code2 !== this.src.charCodeAt(--pos)) return pos + 1;
+      return pos;
+    }
+    getLines(begin, end, indent, keepLastLF) {
+      if (begin >= end) return "";
+      const queue = new Array(end - begin);
+      for (let i = 0, line = begin; line < end; line++, i++) {
+        let lineIndent = 0;
+        const lineStart = this.bMarks[line];
+        let first = lineStart;
+        let last;
+        if (line + 1 < end || keepLastLF) last = this.eMarks[line] + 1;
+        else last = this.eMarks[line];
+        while (first < last && lineIndent < indent) {
+          const ch = this.src.charCodeAt(first);
+          if (isSpace(ch)) {
+            if (ch === 9) lineIndent += 4 - (lineIndent + this.bsCount[line]) % 4;
+            else lineIndent++;
+          } else if (first - lineStart < this.tShift[line]) lineIndent++;
+          else break;
+          first++;
+        }
+        if (lineIndent > indent) queue[i] = new Array(lineIndent - indent + 1).join(" ") + this.src.slice(first, last);
+        else queue[i] = this.src.slice(first, last);
+      }
+      return queue.join("");
+    }
+  };
+  function getLine(state, line) {
+    const pos = state.bMarks[line] + state.tShift[line];
+    const max = state.eMarks[line];
+    return state.src.slice(pos, max);
+  }
+  function escapedSplit(str) {
+    const result = [];
+    const max = str.length;
+    let pos = 0;
+    let ch = str.charCodeAt(pos);
+    let isEscaped = false;
+    let lastPos = 0;
+    let current = "";
+    while (pos < max) {
+      if (ch === 124) {
+        if (!isEscaped) {
+          result.push(current + str.substring(lastPos, pos));
+          current = "";
+          lastPos = pos + 1;
+        } else {
+          current += str.substring(lastPos, pos - 1);
+          lastPos = pos;
+        }
+      }
+      isEscaped = ch === 92;
+      pos++;
+      ch = str.charCodeAt(pos);
+    }
+    result.push(current + str.substring(lastPos));
+    return result;
+  }
+  function table(state, startLine, endLine, silent) {
+    var _state$env, _state$env2, _state$env2$tableCell;
+    if (state.afterReference && !silent) return false;
+    if (startLine + 2 > endLine) return false;
+    let nextLine = startLine + 1;
+    if (state.sCount[nextLine] < state.blkIndent) return false;
+    if (state.sCount[nextLine] - state.blkIndent >= 4) return false;
+    let pos = state.bMarks[nextLine] + state.tShift[nextLine];
+    if (pos >= state.eMarks[nextLine]) return false;
+    const firstCh = state.src.charCodeAt(pos++);
+    if (firstCh !== 124 && firstCh !== 45 && firstCh !== 58) return false;
+    if (pos >= state.eMarks[nextLine]) return false;
+    const secondCh = state.src.charCodeAt(pos++);
+    if (secondCh !== 124 && secondCh !== 45 && secondCh !== 58 && !isSpace(secondCh)) return false;
+    if (firstCh === 45 && isSpace(secondCh)) return false;
+    while (pos < state.eMarks[nextLine]) {
+      const ch = state.src.charCodeAt(pos);
+      if (ch !== 124 && ch !== 45 && ch !== 58 && !isSpace(ch)) return false;
+      pos++;
+    }
+    let lineText = getLine(state, startLine + 1);
+    let columns = lineText.split("|");
+    const aligns = [];
+    for (let i = 0; i < columns.length; i++) {
+      const t = columns[i].trim();
+      if (!t) {
+        if (i === 0 || i === columns.length - 1) continue;
+        else return false;
+      }
+      if (!/^:?-+:?$/.test(t)) return false;
+      if (t.charCodeAt(t.length - 1) === 58) aligns.push(t.charCodeAt(0) === 58 ? "center" : "right");
+      else if (t.charCodeAt(0) === 58) aligns.push("left");
+      else aligns.push("");
+    }
+    lineText = getLine(state, startLine).trim();
+    if (lineText.indexOf("|") === -1) return false;
+    if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+    columns = escapedSplit(lineText);
+    if (columns.length && columns[0] === "") columns.shift();
+    if (columns.length && columns[columns.length - 1] === "") columns.pop();
+    const columnCount = columns.length;
+    if (columnCount === 0 || columnCount !== aligns.length) return false;
+    if (silent) return true;
+    (_state$env = state.env) !== null && _state$env !== void 0 || (state.env = {});
+    (_state$env2$tableCell = (_state$env2 = state.env).tableCellBudget) !== null && _state$env2$tableCell !== void 0 || (_state$env2.tableCellBudget = 1e5);
+    const oldParentType = state.parentType;
+    state.parentType = "table";
+    const terminatorRules = state.md.block.ruler.getRules("blockquote");
+    const token_to = state.push("table_open", "table", 1);
+    const tableLines = [startLine, 0];
+    token_to.map = tableLines;
+    const token_tho = state.push("thead_open", "thead", 1);
+    token_tho.map = [startLine, startLine + 1];
+    const token_htro = state.push("tr_open", "tr", 1);
+    token_htro.map = [startLine, startLine + 1];
+    for (let i = 0; i < columns.length; i++) {
+      const token_ho = state.push("th_open", "th", 1);
+      if (aligns[i]) token_ho.attrs = [["style", `text-align:${aligns[i]}`]];
+      const token_il = state.push("inline", "", 0);
+      token_il.content = columns[i].trim();
+      token_il.children = [];
+      state.push("th_close", "th", -1);
+    }
+    state.push("tr_close", "tr", -1);
+    state.push("thead_close", "thead", -1);
+    let tbodyLines;
+    for (nextLine = startLine + 2; nextLine < endLine; nextLine++) {
+      if (state.sCount[nextLine] < state.blkIndent) break;
+      let terminate = false;
+      for (let i = 0, l = terminatorRules.length; i < l; i++) if (terminatorRules[i](state, nextLine, endLine, true)) {
+        terminate = true;
+        break;
+      }
+      if (terminate) break;
+      lineText = getLine(state, nextLine).trim();
+      if (!lineText) break;
+      if (state.sCount[nextLine] - state.blkIndent >= 4) break;
+      columns = escapedSplit(lineText);
+      if (columns.length && columns[0] === "") columns.shift();
+      if (columns.length && columns[columns.length - 1] === "") columns.pop();
+      const missingCells = Math.max(0, columnCount - columns.length);
+      if (missingCells > state.env.tableCellBudget) break;
+      state.env.tableCellBudget -= missingCells;
+      if (nextLine === startLine + 2) {
+        const token_tbo = state.push("tbody_open", "tbody", 1);
+        token_tbo.map = tbodyLines = [startLine + 2, 0];
+      }
+      const token_tro = state.push("tr_open", "tr", 1);
+      token_tro.map = [nextLine, nextLine + 1];
+      for (let i = 0; i < columnCount; i++) {
+        const token_tdo = state.push("td_open", "td", 1);
+        if (aligns[i]) token_tdo.attrs = [["style", `text-align:${aligns[i]}`]];
+        const token_il = state.push("inline", "", 0);
+        token_il.content = columns[i] ? columns[i].trim() : "";
+        token_il.children = [];
+        state.push("td_close", "td", -1);
+      }
+      state.push("tr_close", "tr", -1);
+    }
+    if (tbodyLines) {
+      state.push("tbody_close", "tbody", -1);
+      tbodyLines[1] = nextLine;
+    }
+    state.push("table_close", "table", -1);
+    tableLines[1] = nextLine;
+    state.parentType = oldParentType;
+    state.line = nextLine;
+    return true;
+  }
+  function code(state, startLine, endLine, silent) {
+    if (state.afterReference && !silent) return false;
+    if (state.sCount[startLine] - state.blkIndent < 4) return false;
+    let nextLine = startLine + 1;
+    let last = nextLine;
+    while (nextLine < endLine) {
+      if (state.isEmpty(nextLine)) {
+        nextLine++;
+        continue;
+      }
+      if (state.sCount[nextLine] - state.blkIndent >= 4) {
+        nextLine++;
+        last = nextLine;
+        continue;
+      }
+      break;
+    }
+    state.line = last;
+    const token = state.push("code_block", "code", 0);
+    token.content = state.getLines(startLine, last, 4 + state.blkIndent, false) + "\n";
+    token.map = [startLine, state.line];
+    return true;
+  }
+  function fence(state, startLine, endLine, silent) {
+    if (state.afterReference && !silent) return false;
+    let pos = state.bMarks[startLine] + state.tShift[startLine];
+    let max = state.eMarks[startLine];
+    if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+    if (pos + 3 > max) return false;
+    const marker = state.src.charCodeAt(pos);
+    if (marker !== 126 && marker !== 96) return false;
+    let mem = pos;
+    pos = state.skipChars(pos, marker);
+    let len = pos - mem;
+    if (len < 3) return false;
+    const markup = state.src.slice(mem, pos);
+    const params = state.src.slice(pos, max);
+    if (marker === 96) {
+      if (params.indexOf(String.fromCharCode(marker)) >= 0) return false;
+    }
+    if (silent) return true;
+    let nextLine = startLine;
+    let haveEndMarker = false;
+    for (; ; ) {
+      nextLine++;
+      if (nextLine >= endLine) break;
+      pos = mem = state.bMarks[nextLine] + state.tShift[nextLine];
+      max = state.eMarks[nextLine];
+      if (pos < max && state.sCount[nextLine] < state.blkIndent) break;
+      if (state.src.charCodeAt(pos) !== marker) continue;
+      if (state.sCount[nextLine] - state.blkIndent >= 4) continue;
+      pos = state.skipChars(pos, marker);
+      if (pos - mem < len) continue;
+      pos = state.skipSpaces(pos);
+      if (pos < max) continue;
+      haveEndMarker = true;
+      break;
+    }
+    len = state.sCount[startLine];
+    state.line = nextLine + (haveEndMarker ? 1 : 0);
+    const token = state.push("fence", "code", 0);
+    token.info = params;
+    token.content = state.getLines(startLine + 1, nextLine, len, true);
+    token.markup = markup;
+    token.map = [startLine, state.line];
+    return true;
+  }
+  function blockquote(state, startLine, endLine, silent) {
+    let pos = state.bMarks[startLine] + state.tShift[startLine];
+    let max = state.eMarks[startLine];
+    const oldLineMax = state.lineMax;
+    if (state.sCount[startLine] < 0) return false;
+    if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+    if (state.src.charCodeAt(pos) !== 62) return false;
+    if (silent) return true;
+    const oldBMarks = [];
+    const oldBSCount = [];
+    const oldSCount = [];
+    const oldTShift = [];
+    const terminatorRules = state.md.block.ruler.getRules("blockquote");
+    const oldParentType = state.parentType;
+    state.parentType = "blockquote";
+    let lastLineEmpty = false;
+    let nextLine;
+    for (nextLine = startLine; nextLine < endLine; nextLine++) {
+      const indent = state.sCount[nextLine] - state.blkIndent;
+      pos = state.bMarks[nextLine] + state.tShift[nextLine];
+      max = state.eMarks[nextLine];
+      if (pos >= max) break;
+      if (state.src.charCodeAt(pos++) === 62 && indent >= 0 && indent < 4) {
+        let initial = state.sCount[nextLine] + 1;
+        let spaceAfterMarker;
+        let adjustTab;
+        if (state.src.charCodeAt(pos) === 32) {
+          pos++;
+          initial++;
+          adjustTab = false;
+          spaceAfterMarker = true;
+        } else if (state.src.charCodeAt(pos) === 9) {
+          spaceAfterMarker = true;
+          if ((state.bsCount[nextLine] + initial) % 4 === 3) {
+            pos++;
+            initial++;
+            adjustTab = false;
+          } else adjustTab = true;
+        } else spaceAfterMarker = false;
+        let offset = initial;
+        oldBMarks.push(state.bMarks[nextLine]);
+        state.bMarks[nextLine] = pos;
+        while (pos < max) {
+          const ch = state.src.charCodeAt(pos);
+          if (isSpace(ch)) {
+            if (ch === 9) offset += 4 - (offset + state.bsCount[nextLine] + (adjustTab ? 1 : 0)) % 4;
+            else offset++;
+          } else break;
+          pos++;
+        }
+        lastLineEmpty = pos >= max;
+        oldBSCount.push(state.bsCount[nextLine]);
+        state.bsCount[nextLine] = state.sCount[nextLine] + 1 + (spaceAfterMarker ? 1 : 0);
+        oldSCount.push(state.sCount[nextLine]);
+        state.sCount[nextLine] = offset - initial;
+        oldTShift.push(state.tShift[nextLine]);
+        state.tShift[nextLine] = pos - state.bMarks[nextLine];
+        continue;
+      }
+      if (lastLineEmpty) break;
+      let terminate = false;
+      for (let i = 0, l = terminatorRules.length; i < l; i++) if (terminatorRules[i](state, nextLine, endLine, true)) {
+        terminate = true;
+        break;
+      }
+      if (terminate) {
+        state.lineMax = nextLine;
+        if (state.blkIndent !== 0) {
+          oldBMarks.push(state.bMarks[nextLine]);
+          oldBSCount.push(state.bsCount[nextLine]);
+          oldTShift.push(state.tShift[nextLine]);
+          oldSCount.push(state.sCount[nextLine]);
+          state.sCount[nextLine] -= state.blkIndent;
+        }
+        break;
+      }
+      oldBMarks.push(state.bMarks[nextLine]);
+      oldBSCount.push(state.bsCount[nextLine]);
+      oldTShift.push(state.tShift[nextLine]);
+      oldSCount.push(state.sCount[nextLine]);
+      state.sCount[nextLine] = -1;
+    }
+    const oldIndent = state.blkIndent;
+    state.blkIndent = 0;
+    const token_o = state.push("blockquote_open", "blockquote", 1);
+    token_o.markup = ">";
+    const lines = [startLine, 0];
+    token_o.map = lines;
+    state.md.block.tokenize(state, startLine, nextLine);
+    const token_c = state.push("blockquote_close", "blockquote", -1);
+    token_c.markup = ">";
+    state.lineMax = oldLineMax;
+    state.parentType = oldParentType;
+    lines[1] = state.line;
+    for (let i = 0; i < oldTShift.length; i++) {
+      state.bMarks[i + startLine] = oldBMarks[i];
+      state.tShift[i + startLine] = oldTShift[i];
+      state.sCount[i + startLine] = oldSCount[i];
+      state.bsCount[i + startLine] = oldBSCount[i];
+    }
+    state.blkIndent = oldIndent;
+    return true;
+  }
+  function hr(state, startLine, endLine, silent) {
+    if (state.afterReference && !silent) return false;
+    const max = state.eMarks[startLine];
+    if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+    let pos = state.bMarks[startLine] + state.tShift[startLine];
+    const marker = state.src.charCodeAt(pos++);
+    if (marker !== 42 && marker !== 45 && marker !== 95) return false;
+    let cnt = 1;
+    while (pos < max) {
+      const ch = state.src.charCodeAt(pos++);
+      if (ch !== marker && !isSpace(ch)) return false;
+      if (ch === marker) cnt++;
+    }
+    if (cnt < 3) return false;
+    if (silent) return true;
+    state.line = startLine + 1;
+    const token = state.push("hr", "hr", 0);
+    token.map = [startLine, state.line];
+    token.markup = Array(cnt + 1).join(String.fromCharCode(marker));
+    return true;
+  }
+  function skipBulletListMarker(state, startLine) {
+    const max = state.eMarks[startLine];
+    let pos = state.bMarks[startLine] + state.tShift[startLine];
+    const marker = state.src.charCodeAt(pos++);
+    if (marker !== 42 && marker !== 45 && marker !== 43) return -1;
+    if (pos < max) {
+      if (!isSpace(state.src.charCodeAt(pos))) return -1;
+    }
+    return pos;
+  }
+  function skipOrderedListMarker(state, startLine) {
+    const start = state.bMarks[startLine] + state.tShift[startLine];
+    const max = state.eMarks[startLine];
+    let pos = start;
+    if (pos + 1 >= max) return -1;
+    let ch = state.src.charCodeAt(pos++);
+    if (ch < 48 || ch > 57) return -1;
+    for (; ; ) {
+      if (pos >= max) return -1;
+      ch = state.src.charCodeAt(pos++);
+      if (ch >= 48 && ch <= 57) {
+        if (pos - start >= 10) return -1;
+        continue;
+      }
+      if (ch === 41 || ch === 46) break;
+      return -1;
+    }
+    if (pos < max) {
+      ch = state.src.charCodeAt(pos);
+      if (!isSpace(ch)) return -1;
+    }
+    return pos;
+  }
+  function markTightParagraphs(state, idx) {
+    const level = state.level + 2;
+    for (let i = idx + 2, l = state.tokens.length - 2; i < l; i++) if (state.tokens[i].level === level && state.tokens[i].type === "paragraph_open") {
+      state.tokens[i + 2].hidden = true;
+      state.tokens[i].hidden = true;
+      i += 2;
+    }
+  }
+  function list(state, startLine, endLine, silent) {
+    if (state.afterReference && !silent) return false;
+    let max, pos, start, token;
+    let nextLine = startLine;
+    let tight = true;
+    if (state.sCount[nextLine] - state.blkIndent >= 4) return false;
+    if (state.listIndent >= 0 && state.sCount[nextLine] - state.listIndent >= 4 && state.sCount[nextLine] < state.blkIndent) return false;
+    let isTerminatingParagraph = false;
+    if (silent && (state.parentType === "paragraph" || state.parentType === "reference")) {
+      if (state.sCount[nextLine] >= state.blkIndent) isTerminatingParagraph = true;
+    }
+    let isOrdered;
+    let markerValue;
+    let posAfterMarker;
+    if ((posAfterMarker = skipOrderedListMarker(state, nextLine)) >= 0) {
+      isOrdered = true;
+      start = state.bMarks[nextLine] + state.tShift[nextLine];
+      markerValue = Number(state.src.slice(start, posAfterMarker - 1));
+      if (isTerminatingParagraph && markerValue !== 1) return false;
+    } else if ((posAfterMarker = skipBulletListMarker(state, nextLine)) >= 0) isOrdered = false;
+    else return false;
+    if (isTerminatingParagraph) {
+      if (state.skipSpaces(posAfterMarker) >= state.eMarks[nextLine]) return false;
+    }
+    if (silent) return true;
+    const markerCharCode = state.src.charCodeAt(posAfterMarker - 1);
+    const listTokIdx = state.tokens.length;
+    if (isOrdered) {
+      token = state.push("ordered_list_open", "ol", 1);
+      if (markerValue !== 1) token.attrs = [["start", markerValue]];
+    } else token = state.push("bullet_list_open", "ul", 1);
+    const listLines = [nextLine, 0];
+    token.map = listLines;
+    token.markup = String.fromCharCode(markerCharCode);
+    let prevEmptyEnd = false;
+    const terminatorRules = state.md.block.ruler.getRules("list");
+    const oldParentType = state.parentType;
+    state.parentType = "list";
+    while (nextLine < endLine) {
+      pos = posAfterMarker;
+      max = state.eMarks[nextLine];
+      const initial = state.sCount[nextLine] + posAfterMarker - (state.bMarks[nextLine] + state.tShift[nextLine]);
+      let offset = initial;
+      while (pos < max) {
+        const ch = state.src.charCodeAt(pos);
+        if (ch === 9) offset += 4 - (offset + state.bsCount[nextLine]) % 4;
+        else if (ch === 32) offset++;
+        else break;
+        pos++;
+      }
+      const contentStart = pos;
+      let indentAfterMarker;
+      if (contentStart >= max) indentAfterMarker = 1;
+      else indentAfterMarker = offset - initial;
+      if (indentAfterMarker > 4) indentAfterMarker = 1;
+      const indent = initial + indentAfterMarker;
+      token = state.push("list_item_open", "li", 1);
+      token.markup = String.fromCharCode(markerCharCode);
+      const itemLines = [nextLine, 0];
+      token.map = itemLines;
+      if (isOrdered) token.info = state.src.slice(start, posAfterMarker - 1);
+      const oldTight = state.tight;
+      const oldTShift = state.tShift[nextLine];
+      const oldSCount = state.sCount[nextLine];
+      const oldListIndent = state.listIndent;
+      state.listIndent = state.blkIndent;
+      state.blkIndent = indent;
+      state.tight = true;
+      state.tShift[nextLine] = contentStart - state.bMarks[nextLine];
+      state.sCount[nextLine] = offset;
+      if (contentStart >= max && state.isEmpty(nextLine + 1)) state.line = Math.min(state.line + 2, endLine);
+      else state.md.block.tokenize(state, nextLine, endLine);
+      if (!state.tight || prevEmptyEnd) tight = false;
+      prevEmptyEnd = state.line - nextLine > 1 && state.isEmpty(state.line - 1);
+      state.blkIndent = state.listIndent;
+      state.listIndent = oldListIndent;
+      state.tShift[nextLine] = oldTShift;
+      state.sCount[nextLine] = oldSCount;
+      state.tight = oldTight;
+      token = state.push("list_item_close", "li", -1);
+      token.markup = String.fromCharCode(markerCharCode);
+      nextLine = state.line;
+      itemLines[1] = nextLine;
+      if (nextLine >= endLine) break;
+      if (state.sCount[nextLine] < state.blkIndent) break;
+      if (state.sCount[nextLine] - state.blkIndent >= 4) break;
+      let terminate = false;
+      for (let i = 0, l = terminatorRules.length; i < l; i++) if (terminatorRules[i](state, nextLine, endLine, true)) {
+        terminate = true;
+        break;
+      }
+      if (terminate) break;
+      if (isOrdered) {
+        posAfterMarker = skipOrderedListMarker(state, nextLine);
+        if (posAfterMarker < 0) break;
+        start = state.bMarks[nextLine] + state.tShift[nextLine];
+      } else {
+        posAfterMarker = skipBulletListMarker(state, nextLine);
+        if (posAfterMarker < 0) break;
+      }
+      if (markerCharCode !== state.src.charCodeAt(posAfterMarker - 1)) break;
+    }
+    if (isOrdered) token = state.push("ordered_list_close", "ol", -1);
+    else token = state.push("bullet_list_close", "ul", -1);
+    token.markup = String.fromCharCode(markerCharCode);
+    listLines[1] = nextLine;
+    state.line = nextLine;
+    state.parentType = oldParentType;
+    if (tight) markTightParagraphs(state, listTokIdx);
+    return true;
+  }
+  var MAX_LABEL_LENGTH = 999;
+  function countCodePoints(str) {
+    let length = str.length;
+    for (let i = 0; i < str.length - 1; i++) {
+      const high = str.charCodeAt(i);
+      if (high < 55296 || high > 56319) continue;
+      const low = str.charCodeAt(i + 1);
+      if (low >= 56320 && low <= 57343) {
+        length--;
+        i++;
+      }
+    }
+    return length;
+  }
+  function lineEnd(state, line) {
+    return Math.min(state.eMarks[line] + 1, state.src.length);
+  }
+  function getNextLinePos(state, nextLine) {
+    const endLine = state.lineMax;
+    if (nextLine >= endLine || state.isEmpty(nextLine)) return -1;
+    let isContinuation = false;
+    if (state.sCount[nextLine] - state.blkIndent > 3) isContinuation = true;
+    if (state.sCount[nextLine] < 0) isContinuation = true;
+    if (!isContinuation) {
+      const terminatorRules = state.md.block.ruler.getRules("reference");
+      const oldParentType = state.parentType;
+      state.parentType = "reference";
+      let terminate = false;
+      for (let i = 0, l = terminatorRules.length; i < l; i++) if (terminatorRules[i](state, nextLine, endLine, true)) {
+        terminate = true;
+        break;
+      }
+      state.parentType = oldParentType;
+      if (terminate) return -1;
+    }
+    return state.bMarks[nextLine] + state.tShift[nextLine];
+  }
+  function reference(state, startLine, _endLine, silent) {
+    const src = state.src;
+    let pos = state.bMarks[startLine] + state.tShift[startLine];
+    let nextLine = startLine + 1;
+    if (state.sCount[startLine] - state.blkIndent >= 4 && (silent || !state.afterReference)) return false;
+    if (src.charCodeAt(pos) !== 91) return false;
+    let max = lineEnd(state, startLine);
+    let rawLabel = "";
+    let labelEnd = -1;
+    let segmentStart = ++pos;
+    while (pos < max) {
+      if (rawLabel.length + pos - segmentStart > MAX_LABEL_LENGTH * 2) return false;
+      let ch = src.charCodeAt(pos);
+      if (ch === 91) return false;
+      if (ch === 93) {
+        labelEnd = pos;
+        break;
+      }
+      if (ch === 92) ch = src.charCodeAt(++pos);
+      if (ch === 10 && pos < max) {
+        const nextPos = getNextLinePos(state, nextLine);
+        if (nextPos < 0) return false;
+        rawLabel += src.slice(segmentStart, max);
+        pos = segmentStart = nextPos;
+        max = lineEnd(state, nextLine++);
+        continue;
+      }
+      pos++;
+    }
+    if (labelEnd < 0 || src.charCodeAt(labelEnd + 1) !== 58) return false;
+    rawLabel += src.slice(segmentStart, labelEnd);
+    if (rawLabel.length > MAX_LABEL_LENGTH && countCodePoints(rawLabel) > MAX_LABEL_LENGTH) return false;
+    pos = labelEnd + 2;
+    while (pos < max) {
+      const ch = src.charCodeAt(pos);
+      if (ch === 10) {
+        const nextPos = getNextLinePos(state, nextLine);
+        if (nextPos < 0) break;
+        pos = nextPos;
+        max = lineEnd(state, nextLine++);
+      } else if (isSpace(ch)) pos++;
+      else break;
+    }
+    const destRes = state.md.helpers.parseLinkDestination(src, pos, max);
+    if (!destRes.ok) return false;
+    const href = state.md.normalizeLink(destRes.str);
+    if (!state.md.validateLink(href)) return false;
+    pos = destRes.pos;
+    const destEndPos = pos;
+    const destEndMax = max;
+    const destEndLineNo = nextLine;
+    while (pos < max) {
+      const ch = src.charCodeAt(pos);
+      if (ch === 10) {
+        const nextPos = getNextLinePos(state, nextLine);
+        if (nextPos < 0) break;
+        pos = nextPos;
+        max = lineEnd(state, nextLine++);
+      } else if (isSpace(ch)) pos++;
+      else break;
+    }
+    const titleStart = pos;
+    let titleRes = state.md.helpers.parseLinkTitle(src, pos, max);
+    while (titleRes.can_continue) {
+      const nextPos = getNextLinePos(state, nextLine);
+      if (nextPos < 0) break;
+      pos = nextPos;
+      max = lineEnd(state, nextLine++);
+      titleRes = state.md.helpers.parseLinkTitle(src, pos, max, titleRes);
+    }
+    let title;
+    if (titleStart !== destEndPos && titleRes.ok) {
+      title = titleRes.str;
+      pos = titleRes.pos;
+    } else {
+      title = "";
+      pos = destEndPos;
+      max = destEndMax;
+      nextLine = destEndLineNo;
+    }
+    while (pos < max) {
+      if (!isSpace(src.charCodeAt(pos))) break;
+      pos++;
+    }
+    if (pos < max && src.charCodeAt(pos) !== 10) {
+      if (title) {
+        title = "";
+        pos = destEndPos;
+        max = destEndMax;
+        nextLine = destEndLineNo;
+        while (pos < max) {
+          if (!isSpace(src.charCodeAt(pos))) break;
+          pos++;
+        }
+      }
+    }
+    if (pos < max && src.charCodeAt(pos) !== 10) return false;
+    const label = normalizeReference(rawLabel);
+    if (!label) return false;
+    if (silent) return true;
+    if (typeof state.env.references === "undefined") state.env.references = {};
+    if (typeof state.env.references[label] === "undefined") state.env.references[label] = {
+      title,
+      href
+    };
+    const token = state.push("reference_definition", "", 0);
+    token.map = [startLine, nextLine];
+    token.hidden = true;
+    const meta = /* @__PURE__ */ Object.create(null);
+    meta.label = label;
+    token.meta = meta;
+    state.line = nextLine;
+    return true;
+  }
+  var html_blocks_default = [
+    "address",
+    "article",
+    "aside",
+    "base",
+    "basefont",
+    "blockquote",
+    "body",
+    "caption",
+    "center",
+    "col",
+    "colgroup",
+    "dd",
+    "details",
+    "dialog",
+    "dir",
+    "div",
+    "dl",
+    "dt",
+    "fieldset",
+    "figcaption",
+    "figure",
+    "footer",
+    "form",
+    "frame",
+    "frameset",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "head",
+    "header",
+    "hr",
+    "html",
+    "iframe",
+    "legend",
+    "li",
+    "link",
+    "main",
+    "menu",
+    "menuitem",
+    "nav",
+    "noframes",
+    "ol",
+    "optgroup",
+    "option",
+    "p",
+    "param",
+    "search",
+    "section",
+    "summary",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "title",
+    "tr",
+    "track",
+    "ul"
+  ];
+  var attr_name = "[a-zA-Z_:][a-zA-Z0-9:._-]*";
+  var attr_value = `(?:[^"'=<>\`\\x00-\\x20]+|'[^']*'|"[^"]*")`;
+  var ws = "[ \\t\\n\\r]";
+  var open_tag = `<[A-Za-z][A-Za-z0-9\\-]*${`(?:${ws}+${attr_name}(?:${ws}*=${ws}*${attr_value})?)`}*${ws}*\\/?>`;
+  var close_tag = `<\\/[A-Za-z][A-Za-z0-9\\-]*${ws}*>`;
+  new RegExp(`^(?:${open_tag}|${close_tag}|<!---?>|<!--(?:[^-]|-[^-]|--[^>])*-->|<[?][\\s\\S]*?[?]>|<![A-Za-z][^>]*>|<!\\[CDATA\\[[\\s\\S]*?\\]\\]>)`);
+  var HTML_OPEN_CLOSE_TAG_RE = new RegExp(`^(?:${open_tag}|${close_tag})`);
+  var HTML_SEQUENCES = [
+    [
+      /^<(script|pre|style|textarea)(?=([ \t]|>|$))/i,
+      /<\/(script|pre|style|textarea)>/i,
+      true
+    ],
+    [
+      /^<!--/,
+      /-->/,
+      true
+    ],
+    [
+      /^<\?/,
+      /\?>/,
+      true
+    ],
+    [
+      /^<![A-Za-z]/,
+      />/,
+      true
+    ],
+    [
+      /^<!\[CDATA\[/,
+      /\]\]>/,
+      true
+    ],
+    [
+      new RegExp(`^</?(${html_blocks_default.join("|")})(?=([ \\t]|/?>|$))`, "i"),
+      /^$/,
+      true
+    ],
+    [
+      new RegExp(`${HTML_OPEN_CLOSE_TAG_RE.source}[ \\t]*$`),
+      /^$/,
+      false
+    ]
+  ];
+  function html_block(state, startLine, endLine, silent) {
+    if (state.afterReference && !silent) return false;
+    let pos = state.bMarks[startLine] + state.tShift[startLine];
+    let max = state.eMarks[startLine];
+    if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+    if (!state.md.options.html) return false;
+    if (state.src.charCodeAt(pos) !== 60) return false;
+    let lineText = state.src.slice(pos, max);
+    let i = 0;
+    for (; i < HTML_SEQUENCES.length; i++) if (HTML_SEQUENCES[i][0].test(lineText)) break;
+    if (i === HTML_SEQUENCES.length) return false;
+    if (silent) return HTML_SEQUENCES[i][2];
+    let nextLine = startLine + 1;
+    const endsOnBlankLine = HTML_SEQUENCES[i][1].test("");
+    if (!HTML_SEQUENCES[i][1].test(lineText)) for (; nextLine < endLine; nextLine++) {
+      if (state.sCount[nextLine] < state.blkIndent) {
+        if (endsOnBlankLine || !state.isEmpty(nextLine)) break;
+      }
+      pos = state.bMarks[nextLine] + state.tShift[nextLine];
+      max = state.eMarks[nextLine];
+      lineText = state.src.slice(pos, max);
+      if (HTML_SEQUENCES[i][1].test(lineText)) {
+        if (lineText.length !== 0) nextLine++;
+        break;
+      }
+    }
+    state.line = nextLine;
+    const token = state.push("html_block", "", 0);
+    token.map = [startLine, nextLine];
+    token.content = state.getLines(startLine, nextLine, state.blkIndent, true);
+    return true;
+  }
+  function heading(state, startLine, endLine, silent) {
+    if (state.afterReference && !silent) return false;
+    let pos = state.bMarks[startLine] + state.tShift[startLine];
+    let max = state.eMarks[startLine];
+    if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+    let ch = state.src.charCodeAt(pos);
+    if (ch !== 35 || pos >= max) return false;
+    let level = 1;
+    ch = state.src.charCodeAt(++pos);
+    while (ch === 35 && pos < max && level <= 6) {
+      level++;
+      ch = state.src.charCodeAt(++pos);
+    }
+    if (level > 6 || pos < max && !isSpace(ch)) return false;
+    if (silent) return true;
+    max = state.skipSpacesBack(max, pos);
+    const tmp = state.skipCharsBack(max, 35, pos);
+    if (tmp > pos && isSpace(state.src.charCodeAt(tmp - 1))) max = tmp;
+    state.line = startLine + 1;
+    const token_o = state.push("heading_open", `h${level}`, 1);
+    token_o.markup = "########".slice(0, level);
+    token_o.map = [startLine, state.line];
+    const token_i = state.push("inline", "", 0);
+    token_i.content = asciiTrim(state.src.slice(pos, max));
+    token_i.map = [startLine, state.line];
+    token_i.children = [];
+    const token_c = state.push("heading_close", `h${level}`, -1);
+    token_c.markup = "########".slice(0, level);
+    return true;
+  }
+  function getSetextMarkerCode(state, line) {
+    if (state.sCount[line] < state.blkIndent) return 0;
+    const pos = state.bMarks[line] + state.tShift[line];
+    const marker = state.src.charCodeAt(pos);
+    if (marker !== 45 && marker !== 61) return 0;
+    return state.skipSpaces(state.skipChars(pos, marker)) >= state.eMarks[line] ? marker : 0;
+  }
+  function lheading(state, startLine, endLine, silent) {
+    if (silent) return getSetextMarkerCode(state, startLine) !== 0;
+    if (state.sCount[startLine] - state.blkIndent >= 4 && !state.afterReference) return false;
+    const terminatorRules = state.md.block.ruler.getRules("paragraph");
+    const oldParentType = state.parentType;
+    state.parentType = "paragraph";
+    let marker = 0;
+    let nextLine = startLine + 1;
+    for (; nextLine < endLine && !state.isEmpty(nextLine); nextLine++) {
+      if (state.sCount[nextLine] - state.blkIndent > 3) continue;
+      marker = getSetextMarkerCode(state, nextLine);
+      if (marker) break;
+      if (state.sCount[nextLine] < 0) continue;
+      let terminate = false;
+      for (let i = 0, l = terminatorRules.length; i < l; i++) if (terminatorRules[i](state, nextLine, endLine, true)) {
+        terminate = true;
+        break;
+      }
+      if (terminate) break;
+    }
+    if (!marker) {
+      state.parentType = oldParentType;
+      return false;
+    }
+    const level = marker === 61 ? 1 : 2;
+    const content = asciiTrim(state.getLines(startLine, nextLine, state.blkIndent, false));
+    state.line = nextLine + 1;
+    const token_o = state.push("heading_open", `h${level}`, 1);
+    token_o.markup = String.fromCharCode(marker);
+    token_o.map = [startLine, state.line];
+    const token_i = state.push("inline", "", 0);
+    token_i.content = content;
+    token_i.map = [startLine, state.line - 1];
+    token_i.children = [];
+    const token_c = state.push("heading_close", `h${level}`, -1);
+    token_c.markup = token_o.markup;
+    state.parentType = oldParentType;
+    return true;
+  }
+  function paragraph(state, startLine, endLine) {
+    const terminatorRules = state.md.block.ruler.getRules("paragraph");
+    const oldParentType = state.parentType;
+    let nextLine = startLine + 1;
+    state.parentType = "paragraph";
+    for (; nextLine < endLine && !state.isEmpty(nextLine); nextLine++) {
+      if (state.sCount[nextLine] - state.blkIndent > 3) continue;
+      if (state.sCount[nextLine] < 0) continue;
+      let terminate = false;
+      for (let i = 0, l = terminatorRules.length; i < l; i++) if (terminatorRules[i](state, nextLine, endLine, true)) {
+        terminate = true;
+        break;
+      }
+      if (terminate) break;
+    }
+    const content = asciiTrim(state.getLines(startLine, nextLine, state.blkIndent, false));
+    state.line = nextLine;
+    const token_o = state.push("paragraph_open", "p", 1);
+    token_o.map = [startLine, state.line];
+    const token_i = state.push("inline", "", 0);
+    token_i.content = content;
+    token_i.map = [startLine, state.line];
+    token_i.children = [];
+    state.push("paragraph_close", "p", -1);
+    state.parentType = oldParentType;
+    return true;
+  }
+  var _rules$1 = [
+    [
+      "table",
+      table,
+      ["paragraph", "reference"]
+    ],
+    ["code", code],
+    [
+      "fence",
+      fence,
+      [
+        "paragraph",
+        "reference",
+        "blockquote",
+        "list"
+      ]
+    ],
+    [
+      "blockquote",
+      blockquote,
+      [
+        "paragraph",
+        "reference",
+        "blockquote",
+        "list"
+      ]
+    ],
+    [
+      "hr",
+      hr,
+      [
+        "paragraph",
+        "reference",
+        "blockquote",
+        "list"
+      ]
+    ],
+    [
+      "list",
+      list,
+      [
+        "paragraph",
+        "reference",
+        "blockquote"
+      ]
+    ],
+    ["reference", reference],
+    [
+      "html_block",
+      html_block,
+      [
+        "paragraph",
+        "reference",
+        "blockquote"
+      ]
+    ],
+    [
+      "heading",
+      heading,
+      [
+        "paragraph",
+        "reference",
+        "blockquote"
+      ]
+    ],
+    [
+      "lheading",
+      lheading,
+      ["reference"]
+    ],
+    ["paragraph", paragraph]
+  ];
+  var ParserBlock = class {
+    constructor() {
+      _defineProperty(
+        this,
+        /**
+        * {@link Ruler} instance. Keep configuration of block rules.
+        */
+        "ruler",
+        new Ruler()
+      );
+      _defineProperty(this, "State", StateBlock);
+      for (let i = 0; i < _rules$1.length; i++) this.ruler.push(_rules$1[i][0], _rules$1[i][1], { alt: (_rules$1[i][2] || []).slice() });
+    }
+    tokenize(state, startLine, endLine) {
+      const rules = this.ruler.getRules("");
+      const len = rules.length;
+      const maxNesting = state.md.options.maxNesting;
+      const oldAfterReference = state.afterReference;
+      state.afterReference = false;
+      let line = startLine;
+      let hasEmptyLines = false;
+      while (line < endLine) {
+        state.line = line = state.skipEmptyLines(line);
+        if (line >= endLine) break;
+        if (state.afterReference && state.sCount[line] >= 0 && state.sCount[line] - state.blkIndent < 4) {
+          const terminatorRules = this.ruler.getRules("paragraph");
+          const oldParentType = state.parentType;
+          state.parentType = "paragraph";
+          for (let i = 0; i < terminatorRules.length; i++) if (terminatorRules[i](state, line, endLine, true)) {
+            state.afterReference = false;
+            break;
+          }
+          state.parentType = oldParentType;
+        }
+        if (state.sCount[line] < state.blkIndent && !state.afterReference) break;
+        if (state.level >= maxNesting) {
+          state.line = endLine;
+          break;
+        }
+        const prevLine = state.line;
+        let ok = false;
+        for (let i = 0; i < len; i++) {
+          ok = rules[i](state, line, endLine, false);
+          if (ok) {
+            if (prevLine >= state.line) throw new Error("block rule didn't increment state.line");
+            state.afterReference = rules[i] === reference && state.line < endLine && !state.isEmpty(state.line);
+            break;
+          }
+        }
+        if (!ok) throw new Error("none of the block rules matched");
+        state.tight = !hasEmptyLines;
+        if (state.isEmpty(state.line - 1)) hasEmptyLines = true;
+        line = state.line;
+        if (line < endLine && state.isEmpty(line)) {
+          hasEmptyLines = true;
+          line++;
+          state.line = line;
+        }
+      }
+      state.afterReference = oldAfterReference;
+    }
+    /**
+    * Process input string and push block tokens into `outTokens`
+    */
+    parse(src, md, env, outTokens) {
+      if (!src) return;
+      const state = new this.State(src, md, env, outTokens);
+      this.tokenize(state, state.line, state.lineMax);
+    }
+  };
+  var StateInline = class {
+    constructor(src, md, env, outTokens) {
+      _defineProperty(this, "pos", 0);
+      _defineProperty(this, "level", 0);
+      _defineProperty(this, "pending", "");
+      _defineProperty(this, "pendingLevel", 0);
+      _defineProperty(this, "cache", {});
+      _defineProperty(this, "linkLabelEnds", void 0);
+      _defineProperty(this, "imageLabelEnds", void 0);
+      _defineProperty(this, "backticks", {});
+      _defineProperty(this, "backticksScanned", false);
+      _defineProperty(this, "linkLevel", 0);
+      _defineProperty(this, "delimiters", []);
+      _defineProperty(this, "_prev_delimiters", []);
+      _defineProperty(this, "Token", Token);
+      this.src = src;
+      this.env = env;
+      this.md = md;
+      this.tokens = outTokens;
+      this.tokens_meta = Array(outTokens.length);
+      this.posMax = src.length;
+      this.htmlCommentEnd = src.length;
+      this.htmlCdataEnd = src.length;
+      this.htmlPiEnd = src.length;
+      this.htmlDeclarationEnd = src.length;
+    }
+    pushPending() {
+      const token = new Token("text", "", 0);
+      token.content = this.pending;
+      token.level = this.pendingLevel;
+      this.tokens.push(token);
+      this.pending = "";
+      return token;
+    }
+    push(type, tag, nesting) {
+      if (this.pending) this.pushPending();
+      const token = new Token(type, tag, nesting);
+      let token_meta = void 0;
+      if (nesting < 0) {
+        this.level--;
+        this.delimiters = this._prev_delimiters.pop();
+      }
+      token.level = this.level;
+      if (nesting > 0) {
+        this.level++;
+        this._prev_delimiters.push(this.delimiters);
+        this.delimiters = [];
+        token_meta = { delimiters: this.delimiters };
+      }
+      this.pendingLevel = this.level;
+      this.tokens.push(token);
+      this.tokens_meta.push(token_meta);
+      return token;
+    }
+    scanDelims(start, canSplitWord) {
+      const max = this.posMax;
+      const marker = this.src.charCodeAt(start);
+      let lastChar;
+      if (start === 0) lastChar = 32;
+      else if (start === 1) {
+        lastChar = this.src.charCodeAt(0);
+        if ((lastChar & 63488) === 55296) lastChar = 65533;
+      } else {
+        lastChar = this.src.charCodeAt(start - 1);
+        if ((lastChar & 64512) === 56320) {
+          const highSurr = this.src.charCodeAt(start - 2);
+          lastChar = (highSurr & 64512) === 55296 ? 65536 + (highSurr - 55296 << 10) + (lastChar - 56320) : 65533;
+        } else if ((lastChar & 64512) === 55296) lastChar = 65533;
+      }
+      let pos = start;
+      while (pos < max && this.src.charCodeAt(pos) === marker) pos++;
+      const count = pos - start;
+      let nextChar = pos < max ? this.src.charCodeAt(pos) : 32;
+      if ((nextChar & 64512) === 55296) {
+        const lowSurr = this.src.charCodeAt(pos + 1);
+        nextChar = (lowSurr & 64512) === 56320 ? 65536 + (nextChar - 55296 << 10) + (lowSurr - 56320) : 65533;
+      } else if ((nextChar & 64512) === 56320) nextChar = 65533;
+      const isLastPunctChar = isPunctCharCode(lastChar);
+      const isNextPunctChar = isPunctCharCode(nextChar);
+      const isLastWhiteSpace = isWhiteSpace(lastChar);
+      const isNextWhiteSpace = isWhiteSpace(nextChar);
+      const left_flanking = !isNextWhiteSpace && (!isNextPunctChar || isLastWhiteSpace || isLastPunctChar);
+      const right_flanking = !isLastWhiteSpace && (!isLastPunctChar || isNextWhiteSpace || isNextPunctChar);
+      return {
+        can_open: left_flanking && (canSplitWord || !right_flanking || isLastPunctChar),
+        can_close: right_flanking && (canSplitWord || !left_flanking || isNextPunctChar),
+        length: count
+      };
+    }
+  };
+  function isTerminatorChar(ch) {
+    switch (ch) {
+      case 10:
+      case 33:
+      case 35:
+      case 36:
+      case 37:
+      case 38:
+      case 42:
+      case 43:
+      case 45:
+      case 58:
+      case 60:
+      case 61:
+      case 62:
+      case 64:
+      case 91:
+      case 92:
+      case 93:
+      case 94:
+      case 95:
+      case 96:
+      case 123:
+      case 125:
+      case 126:
+        return true;
+      default:
+        return false;
+    }
+  }
+  function text(state, silent) {
+    let pos = state.pos;
+    while (pos < state.posMax && !isTerminatorChar(state.src.charCodeAt(pos))) pos++;
+    if (pos === state.pos) return false;
+    if (!silent) state.pending += state.src.slice(state.pos, pos);
+    state.pos = pos;
+    return true;
+  }
+  function isAsciiAlpha(code2) {
+    return code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122;
+  }
+  function isSchemeChar(code2) {
+    return code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122 || code2 >= 48 && code2 <= 57 || code2 === 43 || code2 === 45 || code2 === 46;
+  }
+  function linkify(state, silent) {
+    if (silent) return false;
+    if (!state.md.options.linkify) return false;
+    if (state.linkLevel > 0) return false;
+    const pos = state.pos;
+    const max = state.posMax;
+    if (pos + 3 > max) return false;
+    if (state.src.charCodeAt(pos) !== 58) return false;
+    if (state.src.charCodeAt(pos + 1) !== 47) return false;
+    if (state.src.charCodeAt(pos + 2) !== 47) return false;
+    const protoMin = pos - Math.min(10, state.pending.length, pos);
+    let protoStart = pos;
+    while (protoStart > protoMin && isSchemeChar(state.src.charCodeAt(protoStart - 1))) protoStart--;
+    if (protoStart === pos || !isAsciiAlpha(state.src.charCodeAt(protoStart))) return false;
+    const protoLength = pos - protoStart;
+    const link2 = state.md.linkify.matchAtStart(state.src.slice(protoStart, max));
+    if (!link2) return false;
+    let url = link2.url;
+    if (url.length <= protoLength) return false;
+    let urlEnd = url.length;
+    while (urlEnd > 0 && url.charCodeAt(urlEnd - 1) === 42) urlEnd--;
+    if (urlEnd !== url.length) url = url.slice(0, urlEnd);
+    const fullUrl = state.md.normalizeLink(url);
+    if (!state.md.validateLink(fullUrl)) return false;
+    state.pending = state.pending.slice(0, -protoLength);
+    const token_o = state.push("link_open", "a", 1);
+    token_o.attrs = [["href", fullUrl]];
+    token_o.markup = "linkify";
+    token_o.info = "auto";
+    const token_t = state.push("text", "", 0);
+    token_t.content = state.md.normalizeLinkText(url);
+    const token_c = state.push("link_close", "a", -1);
+    token_c.markup = "linkify";
+    token_c.info = "auto";
+    state.pos += url.length - protoLength;
+    return true;
+  }
+  function newline(state, silent) {
+    let pos = state.pos;
+    if (state.src.charCodeAt(pos) !== 10) return false;
+    const pmax = state.pending.length - 1;
+    const max = state.posMax;
+    if (!silent) {
+      if (pmax >= 0 && state.pending.charCodeAt(pmax) === 32) {
+        if (pmax >= 1 && state.pending.charCodeAt(pmax - 1) === 32) {
+          let ws2 = pmax - 1;
+          while (ws2 >= 1 && state.pending.charCodeAt(ws2 - 1) === 32) ws2--;
+          state.pending = state.pending.slice(0, ws2);
+          state.push("hardbreak", "br", 0);
+        } else {
+          state.pending = state.pending.slice(0, -1);
+          state.push("softbreak", "br", 0);
+        }
+      } else state.push("softbreak", "br", 0);
+    }
+    pos++;
+    while (pos < max && isSpace(state.src.charCodeAt(pos))) pos++;
+    state.pos = pos;
+    return true;
+  }
+  var ESCAPED = [];
+  for (let i = 0; i < 256; i++) ESCAPED.push(0);
+  "\\!\"#$%&'()*+,./:;<=>?@[]^_`{|}~-".split("").forEach(function(ch) {
+    ESCAPED[ch.charCodeAt(0)] = 1;
+  });
+  function escape(state, silent) {
+    let pos = state.pos;
+    const max = state.posMax;
+    if (state.src.charCodeAt(pos) !== 92) return false;
+    pos++;
+    if (pos >= max) return false;
+    let ch1 = state.src.charCodeAt(pos);
+    if (ch1 === 10) {
+      if (!silent) state.push("hardbreak", "br", 0);
+      pos++;
+      while (pos < max) {
+        ch1 = state.src.charCodeAt(pos);
+        if (!isSpace(ch1)) break;
+        pos++;
+      }
+      state.pos = pos;
+      return true;
+    }
+    if (ch1 === 32) {
+      if (!silent) {
+        const token = state.push("text_special", "", 0);
+        token.content = "\\";
+        token.markup = "\\";
+        token.info = "escape";
+      }
+      state.pos = pos;
+      return true;
+    }
+    let escapedStr = state.src[pos];
+    if (ch1 >= 55296 && ch1 <= 56319 && pos + 1 < max) {
+      const ch2 = state.src.charCodeAt(pos + 1);
+      if (ch2 >= 56320 && ch2 <= 57343) {
+        escapedStr += state.src[pos + 1];
+        pos++;
+      }
+    }
+    const origStr = "\\" + escapedStr;
+    if (!silent) {
+      const token = state.push("text_special", "", 0);
+      if (ch1 < 256 && ESCAPED[ch1] !== 0) token.content = escapedStr;
+      else token.content = origStr;
+      token.markup = origStr;
+      token.info = "escape";
+    }
+    state.pos = pos + 1;
+    return true;
+  }
+  function buildLastRuns(src) {
+    const lastRuns = {};
+    let pos = 0;
+    while ((pos = src.indexOf("`", pos)) !== -1) {
+      const start = pos;
+      while (src.charCodeAt(++pos) === 96) ;
+      lastRuns[pos - start] = start;
+    }
+    return lastRuns;
+  }
+  function backtick(state, silent) {
+    var _state$backticks$open;
+    const start = state.pos;
+    if (state.src.charCodeAt(start) !== 96) return false;
+    const max = state.posMax;
+    let pos = start + 1;
+    while (pos < max && state.src.charCodeAt(pos) === 96) pos++;
+    const marker = state.src.slice(start, pos);
+    const openerLength = marker.length;
+    if (!state.backticksScanned) {
+      state.backticks = buildLastRuns(state.src);
+      state.backticksScanned = true;
+    }
+    if (((_state$backticks$open = state.backticks[openerLength]) !== null && _state$backticks$open !== void 0 ? _state$backticks$open : -1) >= pos) {
+      let matchEnd = pos;
+      let matchStart;
+      while ((matchStart = state.src.indexOf("`", matchEnd)) !== -1 && matchStart < max) {
+        matchEnd = matchStart + 1;
+        while (state.src.charCodeAt(matchEnd) === 96) matchEnd++;
+        if (matchEnd > max) break;
+        if (matchEnd - matchStart === openerLength) {
+          if (!silent) {
+            const token = state.push("code_inline", "code", 0);
+            token.markup = marker;
+            let content = state.src.slice(pos, matchStart).replace(/\n/g, " ");
+            if (content.startsWith(" ") && content.endsWith(" ") && /[^ ]/.test(content)) content = content.slice(1, -1);
+            token.content = content;
+          }
+          state.pos = matchEnd;
+          return true;
+        }
+      }
+    }
+    if (!silent) state.pending += marker;
+    state.pos = pos;
+    return true;
+  }
+  function strikethrough_tokenize(state, silent) {
+    const start = state.pos;
+    const marker = state.src.charCodeAt(start);
+    if (silent) return false;
+    if (marker !== 126) return false;
+    const scanned = state.scanDelims(state.pos, true);
+    let len = scanned.length;
+    const ch = String.fromCharCode(marker);
+    if (len < 2) return false;
+    let token;
+    if (len % 2) {
+      token = state.push("text", "", 0);
+      token.content = ch;
+      len--;
+    }
+    for (let i = 0; i < len; i += 2) {
+      token = state.push("text", "", 0);
+      token.content = ch + ch;
+      state.delimiters.push({
+        marker,
+        length: 0,
+        token: state.tokens.length - 1,
+        end: -1,
+        open: scanned.can_open,
+        close: scanned.can_close
+      });
+    }
+    state.pos += scanned.length;
+    return true;
+  }
+  function postProcess$1(state, delimiters) {
+    let token;
+    const loneMarkers = [];
+    const max = delimiters.length;
+    for (let i = 0; i < max; i++) {
+      const startDelim = delimiters[i];
+      if (startDelim.marker !== 126) continue;
+      if (startDelim.end === -1) continue;
+      const endDelim = delimiters[startDelim.end];
+      token = state.tokens[startDelim.token];
+      token.type = "s_open";
+      token.tag = "s";
+      token.nesting = 1;
+      token.markup = "~~";
+      token.content = "";
+      token = state.tokens[endDelim.token];
+      token.type = "s_close";
+      token.tag = "s";
+      token.nesting = -1;
+      token.markup = "~~";
+      token.content = "";
+      if (state.tokens[endDelim.token - 1].type === "text" && state.tokens[endDelim.token - 1].content === "~") loneMarkers.push(endDelim.token - 1);
+    }
+    while (loneMarkers.length) {
+      const i = loneMarkers.pop();
+      let j = i + 1;
+      while (j < state.tokens.length && state.tokens[j].type === "s_close") j++;
+      j--;
+      if (i !== j) {
+        token = state.tokens[j];
+        state.tokens[j] = state.tokens[i];
+        state.tokens[i] = token;
+      }
+    }
+  }
+  function strikethrough_postProcess(state) {
+    const tokens_meta = state.tokens_meta;
+    const max = state.tokens_meta.length;
+    postProcess$1(state, state.delimiters);
+    for (let curr = 0; curr < max; curr++) {
+      var _tokens_meta$curr;
+      const delimiters = (_tokens_meta$curr = tokens_meta[curr]) === null || _tokens_meta$curr === void 0 ? void 0 : _tokens_meta$curr.delimiters;
+      if (delimiters) postProcess$1(state, delimiters);
+    }
+  }
+  var strikethrough_default = {
+    tokenize: strikethrough_tokenize,
+    postProcess: strikethrough_postProcess
+  };
+  function emphasis_tokenize(state, silent) {
+    const start = state.pos;
+    const marker = state.src.charCodeAt(start);
+    if (silent) return false;
+    if (marker !== 95 && marker !== 42) return false;
+    const scanned = state.scanDelims(state.pos, marker === 42);
+    for (let i = 0; i < scanned.length; i++) {
+      const token = state.push("text", "", 0);
+      token.content = String.fromCharCode(marker);
+      state.delimiters.push({
+        marker,
+        length: scanned.length,
+        token: state.tokens.length - 1,
+        end: -1,
+        open: scanned.can_open,
+        close: scanned.can_close
+      });
+    }
+    state.pos += scanned.length;
+    return true;
+  }
+  function postProcess(state, delimiters) {
+    const max = delimiters.length;
+    for (let i = max - 1; i >= 0; i--) {
+      const startDelim = delimiters[i];
+      if (startDelim.marker !== 95 && startDelim.marker !== 42) continue;
+      if (startDelim.end === -1) continue;
+      const endDelim = delimiters[startDelim.end];
+      const isStrong = i > 0 && delimiters[i - 1].end === startDelim.end + 1 && delimiters[i - 1].marker === startDelim.marker && delimiters[i - 1].token === startDelim.token - 1 && delimiters[startDelim.end + 1].token === endDelim.token + 1;
+      const ch = String.fromCharCode(startDelim.marker);
+      const token_o = state.tokens[startDelim.token];
+      token_o.type = isStrong ? "strong_open" : "em_open";
+      token_o.tag = isStrong ? "strong" : "em";
+      token_o.nesting = 1;
+      token_o.markup = isStrong ? ch + ch : ch;
+      token_o.content = "";
+      const token_c = state.tokens[endDelim.token];
+      token_c.type = isStrong ? "strong_close" : "em_close";
+      token_c.tag = isStrong ? "strong" : "em";
+      token_c.nesting = -1;
+      token_c.markup = isStrong ? ch + ch : ch;
+      token_c.content = "";
+      if (isStrong) {
+        state.tokens[delimiters[i - 1].token].content = "";
+        state.tokens[delimiters[startDelim.end + 1].token].content = "";
+        i--;
+      }
+    }
+  }
+  function emphasis_post_process(state) {
+    const tokens_meta = state.tokens_meta;
+    const max = state.tokens_meta.length;
+    postProcess(state, state.delimiters);
+    for (let curr = 0; curr < max; curr++) {
+      var _tokens_meta$curr;
+      const delimiters = (_tokens_meta$curr = tokens_meta[curr]) === null || _tokens_meta$curr === void 0 ? void 0 : _tokens_meta$curr.delimiters;
+      if (delimiters) postProcess(state, delimiters);
+    }
+  }
+  var emphasis_default = {
+    tokenize: emphasis_tokenize,
+    postProcess: emphasis_post_process
+  };
+  function link(state, silent) {
+    let code2, label, res, ref;
+    let href = "";
+    let title = "";
+    let start = state.pos;
+    let parseReference = true;
+    if (state.src.charCodeAt(state.pos) !== 91) return false;
+    const oldPos = state.pos;
+    const max = state.posMax;
+    const labelStart = state.pos + 1;
+    const labelEnd = state.md.helpers.parseLinkLabel(state, state.pos, true);
+    if (labelEnd < 0) return false;
+    let pos = labelEnd + 1;
+    if (pos < max && state.src.charCodeAt(pos) === 40) {
+      pos++;
+      for (; pos < max; pos++) {
+        code2 = state.src.charCodeAt(pos);
+        if (!isSpace(code2) && code2 !== 10) break;
+      }
+      start = pos;
+      res = state.md.helpers.parseLinkDestination(state.src, pos, state.posMax);
+      if (res.ok) {
+        href = state.md.normalizeLink(res.str);
+        if (state.md.validateLink(href)) pos = res.pos;
+        else href = "";
+        start = pos;
+        for (; pos < max; pos++) {
+          code2 = state.src.charCodeAt(pos);
+          if (!isSpace(code2) && code2 !== 10) break;
+        }
+        res = state.md.helpers.parseLinkTitle(state.src, pos, state.posMax);
+        if (pos < max && start !== pos && res.ok) {
+          title = res.str;
+          pos = res.pos;
+          for (; pos < max; pos++) {
+            code2 = state.src.charCodeAt(pos);
+            if (!isSpace(code2) && code2 !== 10) break;
+          }
+        }
+      }
+      if (pos < max && state.src.charCodeAt(pos) === 41) {
+        pos++;
+        parseReference = false;
+      } else pos = labelEnd + 1;
+    }
+    if (parseReference) {
+      if (typeof state.env.references === "undefined") return false;
+      if (pos < max && state.src.charCodeAt(pos) === 91) {
+        let end = pos + 1;
+        let escaped = false;
+        for (let length = 0; end < max && length <= 999; length++) {
+          code2 = state.src.charCodeAt(end);
+          if (!escaped && code2 === 91) break;
+          if (!escaped && code2 === 93) {
+            label = state.src.slice(pos + 1, end);
+            pos = end + 1;
+            break;
+          }
+          escaped = !escaped && code2 === 92;
+          end++;
+          if (code2 >= 55296 && code2 <= 56319 && end < max) {
+            const low = state.src.charCodeAt(end);
+            if (low >= 56320 && low <= 57343) end++;
+          }
+        }
+      }
+      if (!label) {
+        if (labelEnd - labelStart > 1998) return false;
+        if (labelEnd - labelStart > 999) {
+          let length = 0;
+          for (let i = labelStart; i < labelEnd; i++) {
+            if (++length > 999) return false;
+            if (state.src.codePointAt(i) > 65535) i++;
+          }
+        }
+        label = state.src.slice(labelStart, labelEnd);
+      }
+      label = normalizeReference(label);
+      ref = state.env.references[label];
+      if (!ref) {
+        state.pos = oldPos;
+        return false;
+      }
+      href = ref.href;
+      title = ref.title;
+      if (state.env.referenceBudget !== void 0) {
+        var _title$length;
+        const cost = href.length + ((_title$length = title === null || title === void 0 ? void 0 : title.length) !== null && _title$length !== void 0 ? _title$length : 0);
+        if (cost > state.env.referenceBudget) {
+          state.pos = oldPos;
+          return false;
+        }
+        if (!silent) state.env.referenceBudget -= cost;
+      }
+    }
+    if (!silent) {
+      state.pos = labelStart;
+      state.posMax = labelEnd;
+      const token_o = state.push("link_open", "a", 1);
+      const attrs = [["href", href]];
+      token_o.attrs = attrs;
+      if (title) attrs.push(["title", title]);
+      if (label) {
+        const meta = /* @__PURE__ */ Object.create(null);
+        meta.label = label;
+        token_o.meta = meta;
+      }
+      state.linkLevel++;
+      state.md.inline.tokenize(state);
+      state.linkLevel--;
+      state.push("link_close", "a", -1);
+    }
+    state.pos = pos;
+    state.posMax = max;
+    return true;
+  }
+  function image(state, silent) {
+    let code2, label, res, ref;
+    let href = "";
+    let title = "";
+    let start = state.pos;
+    let parseReference = true;
+    if (state.src.charCodeAt(state.pos) !== 33) return false;
+    if (state.src.charCodeAt(state.pos + 1) !== 91) return false;
+    const oldPos = state.pos;
+    const max = state.posMax;
+    const labelStart = state.pos + 2;
+    const labelEnd = state.md.helpers.parseLinkLabel(state, state.pos + 1, false);
+    if (labelEnd < 0) return false;
+    let pos = labelEnd + 1;
+    if (pos < max && state.src.charCodeAt(pos) === 40) {
+      pos++;
+      for (; pos < max; pos++) {
+        code2 = state.src.charCodeAt(pos);
+        if (!isSpace(code2) && code2 !== 10) break;
+      }
+      start = pos;
+      res = state.md.helpers.parseLinkDestination(state.src, pos, state.posMax);
+      if (res.ok) {
+        href = state.md.normalizeLink(res.str);
+        if (state.md.validateLink(href)) pos = res.pos;
+        else href = "";
+        start = pos;
+        for (; pos < max; pos++) {
+          code2 = state.src.charCodeAt(pos);
+          if (!isSpace(code2) && code2 !== 10) break;
+        }
+        res = state.md.helpers.parseLinkTitle(state.src, pos, state.posMax);
+        if (pos < max && start !== pos && res.ok) {
+          title = res.str;
+          pos = res.pos;
+          for (; pos < max; pos++) {
+            code2 = state.src.charCodeAt(pos);
+            if (!isSpace(code2) && code2 !== 10) break;
+          }
+        }
+      }
+      if (pos < max && state.src.charCodeAt(pos) === 41) {
+        pos++;
+        parseReference = false;
+      } else pos = labelEnd + 1;
+    }
+    if (parseReference) {
+      if (typeof state.env.references === "undefined") return false;
+      if (pos < max && state.src.charCodeAt(pos) === 91) {
+        let end = pos + 1;
+        let escaped = false;
+        for (let length = 0; end < max && length <= 999; length++) {
+          code2 = state.src.charCodeAt(end);
+          if (!escaped && code2 === 91) break;
+          if (!escaped && code2 === 93) {
+            label = state.src.slice(pos + 1, end);
+            pos = end + 1;
+            break;
+          }
+          escaped = !escaped && code2 === 92;
+          end++;
+          if (code2 >= 55296 && code2 <= 56319 && end < max) {
+            const low = state.src.charCodeAt(end);
+            if (low >= 56320 && low <= 57343) end++;
+          }
+        }
+      }
+      if (!label) {
+        if (labelEnd - labelStart > 1998) return false;
+        if (labelEnd - labelStart > 999) {
+          let length = 0;
+          for (let i = labelStart; i < labelEnd; i++) {
+            if (++length > 999) return false;
+            if (state.src.codePointAt(i) > 65535) i++;
+          }
+        }
+        label = state.src.slice(labelStart, labelEnd);
+      }
+      label = normalizeReference(label);
+      ref = state.env.references[label];
+      if (!ref) {
+        state.pos = oldPos;
+        return false;
+      }
+      href = ref.href;
+      title = ref.title;
+      if (state.env.referenceBudget !== void 0) {
+        var _title$length;
+        const cost = href.length + ((_title$length = title === null || title === void 0 ? void 0 : title.length) !== null && _title$length !== void 0 ? _title$length : 0);
+        if (cost > state.env.referenceBudget) {
+          state.pos = oldPos;
+          return false;
+        }
+        if (!silent) state.env.referenceBudget -= cost;
+      }
+    }
+    if (!silent) {
+      const token = state.push("image", "img", 0);
+      const attrs = [["src", href], ["alt", ""]];
+      token.attrs = attrs;
+      token.children = [];
+      token.content = state.src.slice(labelStart, labelEnd);
+      if (labelStart < labelEnd) {
+        const { tokens, tokens_meta, delimiters, _prev_delimiters, level, linkLevel } = state;
+        state.pos = labelStart;
+        state.posMax = labelEnd;
+        state.tokens = token.children;
+        state.tokens_meta = [];
+        state.delimiters = [];
+        state._prev_delimiters = [];
+        state.level = state.pendingLevel = 0;
+        state.linkLevel = 0;
+        state.md.inline.tokenize(state);
+        for (const rule of state.md.inline.ruler2.getRules("")) rule(state);
+        state.tokens = tokens;
+        state.tokens_meta = tokens_meta;
+        state.delimiters = delimiters;
+        state._prev_delimiters = _prev_delimiters;
+        state.level = state.pendingLevel = level;
+        state.linkLevel = linkLevel;
+      }
+      if (title) attrs.push(["title", title]);
+      if (label) {
+        const meta = /* @__PURE__ */ Object.create(null);
+        meta.label = label;
+        token.meta = meta;
+      }
+    }
+    state.pos = pos;
+    state.posMax = max;
+    return true;
+  }
+  var EMAIL_RE = /^([a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*)$/;
+  var AUTOLINK_RE = /^([a-zA-Z][a-zA-Z0-9+.-]{1,31}):([^<>\x00-\x20]*)$/;
+  function autolink(state, silent) {
+    let pos = state.pos;
+    if (state.src.charCodeAt(pos) !== 60) return false;
+    const start = state.pos;
+    const max = state.posMax;
+    for (; ; ) {
+      if (++pos >= max) return false;
+      const ch = state.src.charCodeAt(pos);
+      if (ch === 60) return false;
+      if (ch === 62) break;
+    }
+    const url = state.src.slice(start + 1, pos);
+    if (AUTOLINK_RE.test(url)) {
+      const fullUrl = state.md.normalizeLink(url);
+      if (!state.md.validateLink(fullUrl)) return false;
+      if (!silent) {
+        const token_o = state.push("link_open", "a", 1);
+        token_o.attrs = [["href", fullUrl]];
+        token_o.markup = "autolink";
+        token_o.info = "auto";
+        const token_t = state.push("text", "", 0);
+        token_t.content = state.md.normalizeLinkText(url);
+        const token_c = state.push("link_close", "a", -1);
+        token_c.markup = "autolink";
+        token_c.info = "auto";
+      }
+      state.pos += url.length + 2;
+      return true;
+    }
+    if (EMAIL_RE.test(url)) {
+      const fullUrl = state.md.normalizeLink(`mailto:${url}`);
+      if (!state.md.validateLink(fullUrl)) return false;
+      if (!silent) {
+        const token_o = state.push("link_open", "a", 1);
+        token_o.attrs = [["href", fullUrl]];
+        token_o.markup = "autolink";
+        token_o.info = "auto";
+        const token_t = state.push("text", "", 0);
+        token_t.content = state.md.normalizeLinkText(url);
+        const token_c = state.push("link_close", "a", -1);
+        token_c.markup = "autolink";
+        token_c.info = "auto";
+      }
+      state.pos += url.length + 2;
+      return true;
+    }
+    return false;
+  }
+  function isLinkOpen(str) {
+    return /^<a[>\s]/i.test(str);
+  }
+  function isLinkClose(str) {
+    return /^<\/a\s*>/i.test(str);
+  }
+  function isLetter(ch) {
+    const lc = ch | 32;
+    return lc >= 97 && lc <= 122;
+  }
+  function scanSpecial(state, pos) {
+    const src = state.src;
+    if (src.startsWith("<!--", pos)) {
+      const start = pos + 4;
+      if (src.startsWith(">", start)) return start + 1;
+      if (src.startsWith("->", start)) return start + 2;
+      if (start > state.htmlCommentEnd) return -1;
+      const end = src.indexOf("-->", start);
+      if (end >= 0) return end + 3;
+      state.htmlCommentEnd = src.lastIndexOf("-->", start - 1);
+    } else if (src.startsWith("<![CDATA[", pos)) {
+      const start = pos + 9;
+      if (start > state.htmlCdataEnd) return -1;
+      const end = src.indexOf("]]>", start);
+      if (end >= 0) return end + 3;
+      state.htmlCdataEnd = src.lastIndexOf("]]>", start - 1);
+    } else if (src.charCodeAt(pos + 1) === 63) {
+      const start = pos + 2;
+      if (start > state.htmlPiEnd) return -1;
+      const end = src.indexOf("?>", start);
+      if (end >= 0) return end + 2;
+      state.htmlPiEnd = src.lastIndexOf("?>", start - 1);
+    } else if (isLetter(src.charCodeAt(pos + 2))) {
+      const start = pos + 3;
+      if (start > state.htmlDeclarationEnd) return -1;
+      const end = src.indexOf(">", start);
+      if (end >= 0) return end + 1;
+      state.htmlDeclarationEnd = src.lastIndexOf(">", start - 1);
+    }
+    return -1;
+  }
+  function html_inline(state, silent) {
+    if (!state.md.options.html) return false;
+    const max = state.posMax;
+    const pos = state.pos;
+    if (state.src.charCodeAt(pos) !== 60 || pos + 2 >= max) return false;
+    let end;
+    const ch = state.src.charCodeAt(pos + 1);
+    if (ch === 33 || ch === 63) end = scanSpecial(state, pos);
+    else if (ch === 47 || isLetter(ch)) {
+      const match = state.src.slice(pos).match(HTML_OPEN_CLOSE_TAG_RE);
+      end = match ? pos + match[0].length : -1;
+    } else return false;
+    if (end < 0) return false;
+    if (!silent) {
+      const token = state.push("html_inline", "", 0);
+      token.content = state.src.slice(pos, end);
+      if (isLinkOpen(token.content)) state.linkLevel++;
+      if (isLinkClose(token.content)) state.linkLevel--;
+    }
+    state.pos = end;
+    return true;
+  }
+  var DIGITAL_RE = /^&#((?:x[a-f0-9]{1,6}|[0-9]{1,7}));/i;
+  var NAMED_RE = /^&([a-z][a-z0-9]{1,31});/i;
+  function entity(state, silent) {
+    const pos = state.pos;
+    const max = state.posMax;
+    if (state.src.charCodeAt(pos) !== 38) return false;
+    if (pos + 1 >= max) return false;
+    if (state.src.charCodeAt(pos + 1) === 35) {
+      const match = state.src.slice(pos).match(DIGITAL_RE);
+      if (match) {
+        if (!silent) {
+          const code2 = match[1][0].toLowerCase() === "x" ? parseInt(match[1].slice(1), 16) : parseInt(match[1], 10);
+          const token = state.push("text_special", "", 0);
+          token.content = isValidEntityCode(code2) ? fromCodePoint(code2) : fromCodePoint(65533);
+          token.markup = match[0];
+          token.info = "entity";
+        }
+        state.pos += match[0].length;
+        return true;
+      }
+    } else {
+      const match = state.src.slice(pos).match(NAMED_RE);
+      if (match) {
+        const decoded = decodeHTMLStrict(match[0]);
+        if (decoded !== match[0]) {
+          if (!silent) {
+            const token = state.push("text_special", "", 0);
+            token.content = decoded;
+            token.markup = match[0];
+            token.info = "entity";
+          }
+          state.pos += match[0].length;
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  function processDelimiters(delimiters) {
+    const openersBottom = {};
+    const max = delimiters.length;
+    if (!max) return;
+    let headerIdx = 0;
+    let lastTokenIdx = -2;
+    const jumps = [];
+    for (let closerIdx = 0; closerIdx < max; closerIdx++) {
+      const closer = delimiters[closerIdx];
+      jumps.push(0);
+      if (delimiters[headerIdx].marker !== closer.marker || lastTokenIdx !== closer.token - 1) headerIdx = closerIdx;
+      lastTokenIdx = closer.token;
+      closer.length = closer.length || 0;
+      if (!closer.close) continue;
+      if (!openersBottom.hasOwnProperty(closer.marker)) openersBottom[closer.marker] = [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ];
+      const minOpenerIdx = openersBottom[closer.marker][(closer.open ? 3 : 0) + closer.length % 3];
+      let openerIdx = headerIdx - jumps[headerIdx] - 1;
+      let newMinOpenerIdx = openerIdx;
+      for (; openerIdx > minOpenerIdx; openerIdx -= jumps[openerIdx] + 1) {
+        const opener = delimiters[openerIdx];
+        if (opener.marker !== closer.marker) continue;
+        if (opener.open && opener.end < 0) {
+          let isOddMatch = false;
+          if (opener.close || closer.open) {
+            if ((opener.length + closer.length) % 3 === 0) {
+              if (opener.length % 3 !== 0 || closer.length % 3 !== 0) isOddMatch = true;
+            }
+          }
+          if (!isOddMatch) {
+            const lastJump = openerIdx > 0 && !delimiters[openerIdx - 1].open ? jumps[openerIdx - 1] + 1 : 0;
+            jumps[closerIdx] = closerIdx - openerIdx + lastJump;
+            jumps[openerIdx] = lastJump;
+            closer.open = false;
+            opener.end = closerIdx;
+            opener.close = false;
+            newMinOpenerIdx = -1;
+            lastTokenIdx = -2;
+            break;
+          }
+        }
+      }
+      if (newMinOpenerIdx !== -1) openersBottom[closer.marker][(closer.open ? 3 : 0) + (closer.length || 0) % 3] = newMinOpenerIdx;
+    }
+  }
+  function link_pairs(state) {
+    const tokens_meta = state.tokens_meta;
+    const max = state.tokens_meta.length;
+    processDelimiters(state.delimiters);
+    for (let curr = 0; curr < max; curr++) {
+      var _tokens_meta$curr;
+      const delimiters = (_tokens_meta$curr = tokens_meta[curr]) === null || _tokens_meta$curr === void 0 ? void 0 : _tokens_meta$curr.delimiters;
+      if (delimiters) processDelimiters(delimiters);
+    }
+  }
+  function fragments_join(state) {
+    let curr, last;
+    let level = 0;
+    const tokens = state.tokens;
+    const max = state.tokens.length;
+    for (curr = last = 0; curr < max; curr++) {
+      if (tokens[curr].nesting < 0) level--;
+      tokens[curr].level = level;
+      if (tokens[curr].nesting > 0) level++;
+      if (tokens[curr].type === "text" && curr + 1 < max && tokens[curr + 1].type === "text") tokens[curr + 1].content = tokens[curr].content + tokens[curr + 1].content;
+      else {
+        if (curr !== last) tokens[last] = tokens[curr];
+        last++;
+      }
+    }
+    if (curr !== last) tokens.length = last;
+  }
+  var _rules = [
+    ["text", text],
+    ["linkify", linkify],
+    ["newline", newline],
+    ["escape", escape],
+    ["backticks", backtick],
+    ["strikethrough", strikethrough_default.tokenize],
+    ["emphasis", emphasis_default.tokenize],
+    ["link", link],
+    ["image", image],
+    ["autolink", autolink],
+    ["html_inline", html_inline],
+    ["entity", entity]
+  ];
+  var _rules2 = [
+    ["balance_pairs", link_pairs],
+    ["strikethrough", strikethrough_default.postProcess],
+    ["emphasis", emphasis_default.postProcess],
+    ["fragments_join", fragments_join]
+  ];
+  var ParserInline = class {
+    constructor() {
+      _defineProperty(
+        this,
+        /**
+        * {@link Ruler} instance. Keep configuration of inline rules.
+        */
+        "ruler",
+        new Ruler()
+      );
+      _defineProperty(
+        this,
+        /**
+        * {@link Ruler} instance. Second ruler used for post-processing
+        * (e.g. in emphasis-like rules).
+        */
+        "ruler2",
+        new Ruler()
+      );
+      _defineProperty(this, "State", StateInline);
+      for (let i = 0; i < _rules.length; i++) this.ruler.push(_rules[i][0], _rules[i][1]);
+      for (let i = 0; i < _rules2.length; i++) this.ruler2.push(_rules2[i][0], _rules2[i][1]);
+    }
+    skipToken(state) {
+      const pos = state.pos;
+      const rules = this.ruler.getRules("");
+      const len = rules.length;
+      const maxNesting = state.md.options.maxNesting;
+      const cache = state.cache;
+      if (typeof cache[pos] !== "undefined") {
+        state.pos = cache[pos];
+        return;
+      }
+      let ok = false;
+      if (state.level < maxNesting) for (let i = 0; i < len; i++) {
+        state.level++;
+        ok = rules[i](state, true);
+        state.level--;
+        if (ok) {
+          if (pos >= state.pos) throw new Error("inline rule didn't increment state.pos");
+          break;
+        }
+      }
+      else state.pos = state.posMax;
+      if (!ok) state.pos++;
+      cache[pos] = state.pos;
+    }
+    tokenize(state) {
+      const rules = this.ruler.getRules("");
+      const len = rules.length;
+      const end = state.posMax;
+      const maxNesting = state.md.options.maxNesting;
+      while (state.pos < end) {
+        const prevPos = state.pos;
+        let ok = false;
+        if (state.level < maxNesting) for (let i = 0; i < len; i++) {
+          ok = rules[i](state, false);
+          if (ok) {
+            if (prevPos >= state.pos) throw new Error("inline rule didn't increment state.pos");
+            break;
+          }
+        }
+        if (ok) {
+          if (state.pos >= end) break;
+          continue;
+        }
+        state.pending += state.src[state.pos++];
+      }
+      if (state.pending) state.pushPending();
+    }
+    /**
+    * Process input string and push inline tokens into `outTokens`
+    */
+    parse(str, md, env, outTokens) {
+      if (!str) return;
+      const state = new this.State(str, md, env, outTokens);
+      this.tokenize(state);
+      const rules = this.ruler2.getRules("");
+      const len = rules.length;
+      for (let i = 0; i < len; i++) rules[i](state);
+    }
+  };
+  var config = {
+    default: {
+      options: {
+        html: false,
+        xhtmlOut: false,
+        breaks: false,
+        langPrefix: "language-",
+        linkify: false,
+        typographer: false,
+        quotes: "“”‘’",
+        highlight: null,
+        maxNesting: 100
+      },
+      components: {
+        core: {},
+        block: {},
+        inline: {}
+      }
+    },
+    zero: {
+      options: {
+        html: false,
+        xhtmlOut: false,
+        breaks: false,
+        langPrefix: "language-",
+        linkify: false,
+        typographer: false,
+        quotes: "“”‘’",
+        highlight: null,
+        maxNesting: 20
+      },
+      components: {
+        core: { rules: [
+          "normalize",
+          "block",
+          "strip_references",
+          "inline",
+          "text_join"
+        ] },
+        block: { rules: ["paragraph"] },
+        inline: {
+          rules: ["text"],
+          rules2: ["balance_pairs", "fragments_join"]
+        }
+      }
+    },
+    commonmark: {
+      options: {
+        html: true,
+        xhtmlOut: true,
+        breaks: false,
+        langPrefix: "language-",
+        linkify: false,
+        typographer: false,
+        quotes: "“”‘’",
+        highlight: null,
+        maxNesting: 20
+      },
+      components: {
+        core: { rules: [
+          "normalize",
+          "block",
+          "strip_references",
+          "inline",
+          "text_join"
+        ] },
+        block: { rules: [
+          "blockquote",
+          "code",
+          "fence",
+          "heading",
+          "hr",
+          "html_block",
+          "lheading",
+          "list",
+          "reference",
+          "paragraph"
+        ] },
+        inline: {
+          rules: [
+            "autolink",
+            "backticks",
+            "emphasis",
+            "entity",
+            "escape",
+            "html_inline",
+            "image",
+            "link",
+            "newline",
+            "text"
+          ],
+          rules2: [
+            "balance_pairs",
+            "emphasis",
+            "fragments_join"
+          ]
+        }
+      }
+    }
+  };
+  var BAD_PROTO_RE = /^(vbscript|javascript|file|data):/;
+  var GOOD_DATA_RE = /^data:image\/(gif|png|jpeg|webp);/;
+  var RECODE_HOSTNAME_FOR = [
+    "http:",
+    "https:",
+    "mailto:"
+  ];
+  var MarkdownIt = class {
+    /**
+    * Link validation function. CommonMark allows too much in links. By default
+    * we disable `javascript:`, `vbscript:`, `file:` schemas, and almost all `data:...` schemas
+    * except some embedded image types.
+    *
+    * You can change this behaviour:
+    *
+    * @example
+    * ```javascript
+    * import MarkdownIt from 'markdown-it'
+    * const md = new MarkdownIt()
+    *
+    * // enable everything
+    * md.validateLink = function () { return true; }
+    * ```
+    */
+    validateLink(url) {
+      const str = url.trim().toLowerCase();
+      return BAD_PROTO_RE.test(str) ? GOOD_DATA_RE.test(str) : true;
+    }
+    /**
+    * Function used to encode link url to a machine-readable format,
+    * which includes url-encoding, punycode, etc.
+    */
+    normalizeLink(url) {
+      const parsed = parse_default(url, true);
+      if (parsed.hostname) {
+        if (!parsed.protocol || RECODE_HOSTNAME_FOR.indexOf(parsed.protocol) >= 0) try {
+          parsed.hostname = punycode_es6_default.toASCII(parsed.hostname);
+        } catch (er) {
+        }
+      }
+      if (parsed.auth) parsed.auth = encode_default(parsed.auth);
+      if (parsed.hostname) parsed.hostname = encode_default(parsed.hostname);
+      if (parsed.pathname) parsed.pathname = encode_default(parsed.pathname);
+      if (parsed.search) parsed.search = encode_default(parsed.search);
+      if (parsed.hash) parsed.hash = encode_default(parsed.hash);
+      return format(parsed);
+    }
+    /**
+    * Function used to decode link url to a human-readable format`
+    */
+    normalizeLinkText(url) {
+      const parsed = parse_default(url, true);
+      if (parsed.hostname) {
+        if (!parsed.protocol || RECODE_HOSTNAME_FOR.indexOf(parsed.protocol) >= 0) try {
+          parsed.hostname = punycode_es6_default.toUnicode(parsed.hostname);
+        } catch (er) {
+        }
+      }
+      return decode_default(format(parsed), decode_default.defaultChars + "%");
+    }
+    constructor(...args) {
+      _defineProperty(
+        this,
+        /**
+        * Instance of {@link ParserInline}. You may need it to add new rules when
+        * writing plugins. For simple rules control use {@link MarkdownIt.disable}
+        * and {@link MarkdownIt.enable}.
+        */
+        "inline",
+        new ParserInline()
+      );
+      _defineProperty(
+        this,
+        /**
+        * Instance of {@link ParserBlock}. You may need it to add new rules when
+        * writing plugins. For simple rules control use {@link MarkdownIt.disable}
+        * and {@link MarkdownIt.enable}.
+        */
+        "block",
+        new ParserBlock()
+      );
+      _defineProperty(
+        this,
+        /**
+        * Instance of {@link ParserCore} chain executor. You may need it to add new
+        * rules when writing plugins. For simple rules control use
+        * {@link MarkdownIt.disable} and {@link MarkdownIt.enable}.
+        */
+        "core",
+        new ParserCore()
+      );
+      _defineProperty(
+        this,
+        /**
+        * Instance of {@link Renderer}. Use it to modify output look. Or to add rendering
+        * rules for new token types, generated by plugins.
+        *
+        * See {@link Renderer} docs and
+        * [source code](https://github.com/markdown-it/markdown-it/blob/master/src/renderer.ts).
+        *
+        * @example
+        * ```javascript
+        * import MarkdownIt from 'markdown-it'
+        * const md = new MarkdownIt()
+        *
+        * function myToken(tokens, idx, options, env, self) {
+        *   //...
+        *   return result;
+        * };
+        *
+        * md.renderer.rules['my_token'] = myToken
+        * ```
+        */
+        "renderer",
+        new Renderer()
+      );
+      _defineProperty(
+        this,
+        /**
+        * [linkify-it](https://github.com/markdown-it/linkify-it) instance.
+        * Used by [linkify](https://github.com/markdown-it/markdown-it/blob/master/src/rules_core/linkify.ts)
+        * rule.
+        */
+        "linkify",
+        new LinkifyIt()
+      );
+      _defineProperty(
+        this,
+        /**
+        * Assorted utility functions, useful to write plugins. See details
+        * [here](https://github.com/markdown-it/markdown-it/blob/master/src/common/utils.ts).
+        */
+        "utils",
+        utils_exports
+      );
+      _defineProperty(
+        this,
+        /**
+        * Link components parser functions, useful to write plugins. See details
+        * [here](https://github.com/markdown-it/markdown-it/blob/master/src/helpers).
+        */
+        "helpers",
+        Object.assign({}, helpers_exports)
+      );
+      const [presetNameOrOptions, options] = args;
+      if (typeof presetNameOrOptions === "string") {
+        this.configure(presetNameOrOptions);
+        if (options) this.set(options);
+      } else {
+        this.configure("default");
+        this.set(presetNameOrOptions || {});
+      }
+    }
+    /**
+    * Set parser options (in the same format as in constructor). Probably, you
+    * will never need it, but you can change options after constructor call.
+    *
+    * __Note:__ To achieve the best possible performance, don't modify a
+    * `markdown-it` instance options on the fly. If you need multiple configurations
+    * it's best to create multiple instances and initialize each with separate
+    * config.
+    *
+    * @example
+    * ```javascript
+    * import MarkdownIt from 'markdown-it'
+    *
+    * const md = new MarkdownIt()
+    *   .set({ html: true, breaks: true })
+    *   .set({ typographer: true })
+    * ```
+    */
+    set(options) {
+      Object.assign(this.options, options);
+      return this;
+    }
+    /**
+    * Batch load of all options and compenent settings. This is internal method,
+    * and you probably will not need it. But if you will - see available presets
+    * and data structure [here](https://github.com/markdown-it/markdown-it/tree/master/src/presets)
+    *
+    * We strongly recommend to use presets instead of direct config loads. That
+    * will give better compatibility with next versions.
+    */
+    configure(presets) {
+      let p;
+      if (typeof presets === "string") {
+        const presetName = presets;
+        p = config[presetName];
+        if (!p) throw new Error(`Wrong 'markdown-it' preset "${presetName}", check name`);
+      } else p = presets;
+      if (!p) throw new Error("Wrong `markdown-it` preset, can't be empty");
+      if (p.options) this.options = { ...p.options };
+      const components = p.components;
+      if (components) {
+        var _components$inline;
+        [
+          "core",
+          "block",
+          "inline"
+        ].forEach((name) => {
+          var _components$name;
+          const rules = (_components$name = components[name]) === null || _components$name === void 0 ? void 0 : _components$name.rules;
+          if (rules) this[name].ruler.enableOnly(rules);
+        });
+        const rules2 = (_components$inline = components.inline) === null || _components$inline === void 0 ? void 0 : _components$inline.rules2;
+        if (rules2) this.inline.ruler2.enableOnly(rules2);
+      }
+      return this;
+    }
+    /**
+    * Enable list or rules. It will automatically find appropriate components,
+    * containing rules with given names. If rule not found, and `ignoreInvalid`
+    * not set - throws exception.
+    *
+    * @example
+    * ```javascript
+    * import MarkdownIt from 'markdown-it'
+    *
+    * const md = new MarkdownIt()
+    *   .enable(['sub', 'sup'])
+    *   .disable('smartquotes')
+    * ```
+    */
+    enable(list2, ignoreInvalid = false) {
+      let result = [];
+      if (!Array.isArray(list2)) list2 = [list2];
+      [
+        "core",
+        "block",
+        "inline"
+      ].forEach((chain) => {
+        result = result.concat(this[chain].ruler.enable(list2, true));
+      });
+      result = result.concat(this.inline.ruler2.enable(list2, true));
+      const missed = list2.filter((name) => result.indexOf(name) < 0);
+      if (missed.length && !ignoreInvalid) throw new Error(`MarkdownIt. Failed to enable unknown rule(s): ${missed}`);
+      return this;
+    }
+    /**
+    * The same as {@link MarkdownIt.enable}, but turn specified rules off.
+    */
+    disable(list2, ignoreInvalid = false) {
+      let result = [];
+      if (!Array.isArray(list2)) list2 = [list2];
+      [
+        "core",
+        "block",
+        "inline"
+      ].forEach((chain) => {
+        result = result.concat(this[chain].ruler.disable(list2, true));
+      });
+      result = result.concat(this.inline.ruler2.disable(list2, true));
+      const missed = list2.filter((name) => result.indexOf(name) < 0);
+      if (missed.length && !ignoreInvalid) throw new Error(`MarkdownIt. Failed to disable unknown rule(s): ${missed}`);
+      return this;
+    }
+    /**
+    * Load specified plugin with given params into current parser instance.
+    * It's just a sugar to call `plugin(md, params)` with curring.
+    *
+    * @example
+    * ```javascript
+    * import MarkdownIt from 'markdown-it'
+    * import iterator from 'markdown-it-for-inline'
+    *
+    * const md = new MarkdownIt()
+    *   .use(iterator, 'foo_replace', 'text', function (tokens, idx) {
+    *     tokens[idx].content = tokens[idx].content.replace(/foo/g, 'bar')
+    *   })
+    * ```
+    */
+    use(plugin, ...params) {
+      plugin.apply(plugin, [this, ...params]);
+      return this;
+    }
+    /**
+    * Parse input string and return list of block tokens (special token type
+    * "inline" will contain list of inline tokens). You should not call this
+    * method directly, until you write custom renderer (for example, to produce
+    * AST).
+    *
+    * `env` is used to pass data between "distributed" rules and return additional
+    * metadata like reference info, needed for the renderer. It also can be used to
+    * inject data in specific cases. Usually, you will be ok to pass `{}`,
+    * and then pass updated object to renderer.
+    */
+    parse(src, env) {
+      if (typeof src !== "string") throw new Error("Input data should be a String");
+      const state = new this.core.State(src, this, env);
+      this.core.process(state);
+      return state.tokens;
+    }
+    /**
+    * Render markdown string into html. It does all magic for you :).
+    *
+    * `env` can be used to inject additional metadata (`{}` by default).
+    * But you will not need it with high probability. See also comment
+    * in {@link MarkdownIt.parse}.
+    */
+    render(src, env = {}) {
+      return this.renderer.render(this.parse(src, env), this.options, env);
+    }
+    /**
+    * The same as {@link MarkdownIt.parse} but skip all block rules. It returns
+    * the block tokens list with the single `inline` element, containing parsed
+    * inline tokens in `children` property. Also updates `env` object.
+    */
+    parseInline(src, env) {
+      const state = new this.core.State(src, this, env);
+      state.inlineMode = true;
+      this.core.process(state);
+      return state.tokens;
+    }
+    /**
+    * Similar to {@link MarkdownIt.render} but for single paragraph content.
+    * Result will NOT be wrapped into `<p>` tags.
+    */
+    renderInline(src, env = {}) {
+      return this.renderer.render(this.parseInline(src, env), this.options, env);
+    }
+  };
+  _defineProperty(MarkdownIt, "Token", Token);
+  _defineProperty(MarkdownIt, "Ruler", Ruler);
+  _defineProperty(MarkdownIt, "Renderer", Renderer);
+  _defineProperty(MarkdownIt, "ParserCore", ParserCore);
+  _defineProperty(MarkdownIt, "StateCore", StateCore);
+  _defineProperty(MarkdownIt, "ParserBlock", ParserBlock);
+  _defineProperty(MarkdownIt, "StateBlock", StateBlock);
+  _defineProperty(MarkdownIt, "ParserInline", ParserInline);
+  _defineProperty(MarkdownIt, "StateInline", StateInline);
+  var MarkdownItCallable = callable(MarkdownIt);
+
+  // frontend/src/lib/markdown.ts
+  function escapeHtml2(value) {
+    return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  var markdown = new MarkdownItCallable({ html: false, linkify: true });
+  var normalize2 = markdown.normalizeLink.bind(markdown);
+  markdown.normalizeLink = (url) => {
+    const link2 = normalize2(url);
+    return /^(?:https?:|mailto:|\/(?![/\\])|#)/i.test(link2) && markdown.validateLink(link2) ? link2 : "#";
+  };
+  markdown.renderer.rules.s_open = () => "<del>";
+  markdown.renderer.rules.s_close = () => "</del>";
+  markdown.core.ruler.after("inline", "task-lists", (state) => {
+    for (const [index, token] of state.tokens.entries()) {
+      if (token.type !== "inline" || state.tokens[index - 2]?.type !== "list_item_open") continue;
+      const first = token.children?.[0];
+      if (first?.type !== "text" || !/^\[[ xX]\]\s/.test(first.content)) continue;
+      const checkbox = new state.Token("task_checkbox", "input", 0);
+      checkbox.content = first.content[1];
+      first.content = first.content.slice(3);
+      token.children?.unshift(checkbox);
+    }
+  });
+  markdown.renderer.rules.task_checkbox = (tokens, index) => tokens[index].content === " " ? '<input type="checkbox" disabled="">' : '<input type="checkbox" disabled="" checked="">';
+  function renderMarkdownHtml(text2) {
+    return markdown.render(String(text2));
+  }
+  function renderMarkdown(text2) {
+    return `<div class="markdown">${renderMarkdownHtml(text2)}</div>`;
   }
 
   // frontend/src/lib/pure.ts
@@ -2145,8 +5802,8 @@ Please report this to https://github.com/markedjs/marked.`;
     }
     return null;
   }
-  function firstInformativeLine(text) {
-    const joined = String(text || "");
+  function firstInformativeLine(text2) {
+    const joined = String(text2 || "");
     for (const rawLine of joined.split("\n")) {
       const line = rawLine.trim();
       if (!line) continue;
@@ -2287,8 +5944,8 @@ Please report this to https://github.com/markedjs/marked.`;
       const t = ts(m);
       if (!t) continue;
       if (m.role === "user") {
-        const text = getTextContent(m.content || []).replace(/\s+/g, " ").trim();
-        turn = { start: t, end: t, text: text.slice(0, 140) || "(user)", spans: [] };
+        const text2 = getTextContent(m.content || []).replace(/\s+/g, " ").trim();
+        turn = { start: t, end: t, text: text2.slice(0, 140) || "(user)", spans: [] };
         turns.push(turn);
         prevTs = t;
         continue;
@@ -2328,7 +5985,7 @@ Please report this to https://github.com/markedjs/marked.`;
       if (m.role !== "reasoning") prevTs = t;
       turn.end = Math.max(turn.end, t);
     }
-    turns.sort((a2, b) => a2.start - b.start);
+    turns.sort((a, b) => a.start - b.start);
     for (const [cid, c] of calls) {
       if (!c.ts) continue;
       const r = results.get(cid);
@@ -2336,8 +5993,8 @@ Please report this to https://github.com/markedjs/marked.`;
       const estimated = !measured && c.estimatedDurationMs != null;
       const end = measured ? r?.ts : c.ts + (c.estimatedDurationMs || 50);
       let owner = null;
-      for (const tn2 of turns) {
-        if (tn2.start <= c.ts) owner = tn2;
+      for (const tn of turns) {
+        if (tn.start <= c.ts) owner = tn;
         else break;
       }
       if (!owner) continue;
@@ -2353,16 +6010,16 @@ Please report this to https://github.com/markedjs/marked.`;
       });
       owner.end = Math.max(owner.end, end);
     }
-    for (const a2 of agentSpans) {
-      if (!a2.start) continue;
-      const end = a2.end && a2.end > a2.start ? a2.end : a2.start + 50;
+    for (const a of agentSpans) {
+      if (!a.start) continue;
+      const end = a.end && a.end > a.start ? a.end : a.start + 50;
       let owner = null;
-      for (const tn2 of turns) {
-        if (tn2.start <= a2.start) owner = tn2;
+      for (const tn of turns) {
+        if (tn.start <= a.start) owner = tn;
         else break;
       }
       if (!owner) continue;
-      owner.spans.push({ kind: "agent", label: a2.label || a2.name, start: a2.start, end, agentName: a2.name });
+      owner.spans.push({ kind: "agent", label: a.label || a.name, start: a.start, end, agentName: a.name });
       owner.end = Math.max(owner.end, end);
     }
     const SPAN_KIND_ORDER = {
@@ -2371,21 +6028,21 @@ Please report this to https://github.com/markedjs/marked.`;
       tool: 2,
       "tool-error": 3
     };
-    for (const tn2 of turns) {
-      tn2.spans.sort((a2, b) => {
-        if (a2.start !== b.start) return a2.start - b.start;
-        const ko = SPAN_KIND_ORDER[a2.kind] - SPAN_KIND_ORDER[b.kind];
+    for (const tn of turns) {
+      tn.spans.sort((a, b) => {
+        if (a.start !== b.start) return a.start - b.start;
+        const ko = SPAN_KIND_ORDER[a.kind] - SPAN_KIND_ORDER[b.kind];
         if (ko !== 0) return ko;
-        return a2.label.localeCompare(b.label);
+        return a.label.localeCompare(b.label);
       });
       let lastTextChat = null;
-      for (const s of tn2.spans) {
+      for (const s of tn.spans) {
         if (s.kind === "chat" && s.hasText) lastTextChat = s;
       }
       if (lastTextChat) lastTextChat.isFinalReply = true;
-      tn2.spans = treeifySpans(tn2.spans);
+      tn.spans = treeifySpans(tn.spans);
     }
-    return turns.filter((tn2) => tn2.spans.length > 0);
+    return turns.filter((tn) => tn.spans.length > 0);
   }
   function treeifySpans(spans) {
     const chatByMsgId = /* @__PURE__ */ new Map();
@@ -2412,7 +6069,7 @@ Please report this to https://github.com/markedjs/marked.`;
       }
     }
     for (const r of roots) {
-      if (r.children) r.children.sort((a2, b) => a2.start - b.start);
+      if (r.children) r.children.sort((a, b) => a.start - b.start);
     }
     return roots;
   }
@@ -2451,20 +6108,20 @@ Please report this to https://github.com/markedjs/marked.`;
     return { object: null, text: String(args), wasJsonString: false };
   }
   var PATCH_FILE_MARKERS = ["*** Begin Patch", "*** Update File:", "*** Add File:", "*** Delete File:", "diff --git "];
-  function detectPatch(text) {
-    if (!text) return false;
-    const lines = text.split("\n");
+  function detectPatch(text2) {
+    if (!text2) return false;
+    const lines = text2.split("\n");
     const hasFileHeader = lines.some((l) => PATCH_FILE_MARKERS.some((m) => l.includes(m)));
     const hasHunk = lines.some((l) => l.startsWith("@@"));
     const hasChange = lines.some((l) => l.startsWith("+") || l.startsWith("-"));
     return hasFileHeader && (hasHunk || hasChange);
   }
-  function extractEmbeddedPatch(text) {
-    if (!text) return null;
-    if (!text.includes("*** ") && !text.includes("diff --git") && !text.includes("@@")) return null;
-    const re2 = /"((?:[^"\\]|\\.)*)"/g;
+  function extractEmbeddedPatch(text2) {
+    if (!text2) return null;
+    if (!text2.includes("*** ") && !text2.includes("diff --git") && !text2.includes("@@")) return null;
+    const re = /"((?:[^"\\]|\\.)*)"/g;
     let m;
-    while (m = re2.exec(text)) {
+    while (m = re.exec(text2)) {
       const body = m[1];
       if (!body.includes("*** ") && !body.includes("diff --git") && !body.includes("@@")) continue;
       try {
@@ -2475,8 +6132,8 @@ Please report this to https://github.com/markedjs/marked.`;
     }
     return null;
   }
-  function diffLineSegments(text) {
-    const lines = text.split("\n");
+  function diffLineSegments(text2) {
+    const lines = text2.split("\n");
     if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
     return lines.map((line) => {
       if (line.startsWith("*** ") || line.startsWith("diff --git ") || line.startsWith("--- ") || line.startsWith("+++ ") || line.startsWith("index "))
@@ -2495,15 +6152,15 @@ Please report this to https://github.com/markedjs/marked.`;
       const kind = ["toolCall", "toolResult"].includes(message.role) ? `|${message.role}` : "";
       return `${scope}id:${message.id}${kind}`;
     }
-    const text = getTextContent(message.content) || "";
+    const text2 = getTextContent(message.content) || "";
     return [
       `${scope}noid`,
       message.timestamp || "",
       message.role || "",
       message.toolCallId || "",
       message.toolName || "",
-      text.length,
-      text.slice(0, 64)
+      text2.length,
+      text2.slice(0, 64)
     ].join("|");
   }
   function mergeSessionDetailPages(current, next, platform) {
@@ -2533,6 +6190,11 @@ Please report this to https://github.com/markedjs/marked.`;
   }
   return __toCommonJS(legacy_pure_exports);
 })();
+/*! Bundled license information:
+
+markdown-it/dist/markdown-it.mjs:
+  (*! markdown-it 15.2.1 https://github.com/markdown-it/markdown-it @license MIT *)
+*/
 
 (function (root, api) {
   if (typeof module === 'object' && module.exports) {

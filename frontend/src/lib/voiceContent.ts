@@ -59,7 +59,7 @@ export function cleanSpeechText(raw: unknown, separator = ' '): string {
     }
     if (inCode) continue;
     if (
-      /^\s*(?:[$>]\s|at\s+[^ ]+\s*\(|(?:debug|trace|info|warn)[:\s]|\[\d{2}:\d{2}:\d{2}\]|\d{4}-\d{2}-\d{2}T)/i.test(
+      /^\s*(?:[$>]\s|at\s+[^\s(]+\s*\(|(?:debug|trace|info|warn)[:\s]|\[\d{2}:\d{2}:\d{2}\]|\d{4}-\d{2}-\d{2}T)/i.test(
         line
       )
     ) {
