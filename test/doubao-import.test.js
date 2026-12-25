@@ -567,3 +567,97 @@ test('parseDoubaoSessionFile caches parsed result by mtime+size', async (t) => {
   assert.equal(third.messages.length, 1);
   assert.equal(third.messages[0].content[0].text, 'changed');
 });
+
+test('Doubao importer orders mixed ISO and epoch timestamps by real time', (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agentxray-doubao-timestamp-test-'));
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+  const output = path.join(tempDir, 'doubao.sqlite');
+  const script = `
+import importlib.util
+import sys
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("doubao_import", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+projects = {
+    "fixture-project": {
+        "id": "fixture-project",
+        "name": "Fixture Project",
+        "root_path": "/tmp/fixture-project",
+        "display_order": 0,
+    }
+}
+sessions = {
+    "fixture-conversation": {
+        "project_id": "fixture-project",
+        "title": "Fixture Session",
+        "sequence": 1,
+    }
+}
+messages = {
+    "iso-first": {
+        "id": "iso-first",
+        "conversation_id": "fixture-conversation",
+        "role": "user",
+        "timestamp": "2023-11-14T22:13:20Z",
+        "model_key": "model-a",
+        "content": [{"type": "text", "text": "fixture ISO"}],
+        "sort_index": 0,
+        "sequence": 1,
+    },
+    "epoch-second": {
+        "id": "epoch-second",
+        "conversation_id": "fixture-conversation",
+        "role": "assistant",
+        "timestamp": 1700000001000,
+        "model_key": "model-b",
+        "content": [{"type": "text", "text": "fixture epoch"}],
+        "sort_index": 1,
+        "sequence": 2,
+    },
+}
+models = {"model-a": "Fixture Model A", "model-b": "Fixture Model B"}
+module.write_cache(Path(sys.argv[2]), Path(sys.argv[3]), projects, sessions, messages, models, 0)
+`;
+  const result = spawnSync(process.env.PYTHON || 'python3', ['-c', script, IMPORTER, output, tempDir], {
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+
+  const db = new Database(output, { readonly: true });
+  t.after(() => db.close());
+  const session = db.prepare('SELECT created_at, updated_at, model, model_key FROM sessions').get();
+  assert.deepEqual(session, {
+    created_at: '2023-11-14T22:13:20Z',
+    updated_at: '1700000001000',
+    model: 'Fixture Model B',
+    model_key: 'model-b',
+  });
+});
+
+test('Doubao importer ignores caches written by a different schema version', (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agentxray-doubao-schema-test-'));
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+  const output = path.join(tempDir, 'doubao.sqlite');
+  const args = [IMPORTER, '--source', tempDir, '--records', RECORDS, '--output', output];
+  const initial = spawnSync(process.env.PYTHON || 'python3', args, { encoding: 'utf8' });
+  assert.equal(initial.status, 0, initial.stderr || initial.stdout);
+
+  const db = new Database(output);
+  db.prepare("UPDATE meta SET value='2' WHERE key='schema_version'").run();
+  db.prepare(
+    'INSERT INTO messages (id, conversation_id, role, content_json) VALUES (\'stale-old-schema\', \'fixture-conversation\', \'user\', \'[{"type":"text","text":"stale"}]\')'
+  ).run();
+  db.close();
+
+  const rebuild = spawnSync(process.env.PYTHON || 'python3', args, { encoding: 'utf8' });
+  assert.equal(rebuild.status, 0, rebuild.stderr || rebuild.stdout);
+
+  const rebuilt = new Database(output, { readonly: true });
+  t.after(() => rebuilt.close());
+  assert.equal(rebuilt.prepare("SELECT COUNT(*) AS count FROM messages WHERE id='stale-old-schema'").get().count, 0);
+  const version = rebuilt.prepare("SELECT value FROM meta WHERE key='schema_version'").get().value;
+  assert.equal(version, '3');
+});

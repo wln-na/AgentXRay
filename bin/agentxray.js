@@ -10,9 +10,21 @@ for (let i = 0; i < argv.length; i++) {
   const flag = eq === -1 ? arg : arg.slice(0, eq);
   const inline = eq === -1 ? null : arg.slice(eq + 1);
   const next = () => (inline !== null ? inline : argv[++i]);
-  if (flag === '--port' || flag === '-p') port = next();
-  else if (flag === '--host' || flag === '-H') host = next();
-  else if (flag === '--version' || flag === '-v') {
+  if (flag === '--port' || flag === '-p') {
+    const value = next();
+    if (value === undefined || !/^\d+$/.test(String(value)) || Number(value) < 1 || Number(value) > 65535) {
+      console.error(`agentxray: --port requires a numeric port (1-65535), got '${value ?? ''}'`);
+      process.exit(1);
+    }
+    port = value;
+  } else if (flag === '--host' || flag === '-H') {
+    const value = next();
+    if (value === undefined) {
+      console.error('agentxray: --host requires a value');
+      process.exit(1);
+    }
+    host = value;
+  } else if (flag === '--version' || flag === '-v') {
     console.log(require('../package.json').version);
     process.exit(0);
   } else if (flag === '--help' || flag === '-h') {

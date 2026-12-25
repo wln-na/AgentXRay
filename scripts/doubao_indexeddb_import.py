@@ -34,6 +34,10 @@ def js_values(value: Any) -> list[Any]:
             def key(item: tuple[str, Any]) -> tuple[int, str]:
                 return (0, f"{int(item[0]):020d}") if item[0].isdigit() else (1, item[0])
             property_values = [v for _, v in sorted(props.items(), key=key)]
+            # useful_* only gate whether the properties map looks like the
+            # authoritative array (i.e. not mostly holes). Holes
+            # (__type__ Undefined/Null) are deliberately returned: they keep
+            # positional indexes stable and downstream as_dict() skips them.
             useful_properties = [v for v in property_values if not (isinstance(v, dict) and v.get("__type__") in {"Undefined", "Null"})]
             useful_values = [v for v in values or [] if not (isinstance(v, dict) and v.get("__type__") in {"Undefined", "Null"})]
             if useful_properties and len(useful_properties) >= len(useful_values):
@@ -75,6 +79,36 @@ def iso_time(value: Any) -> str | None:
         return None
 
 
+def timestamp_key(value: Any) -> tuple[int, float, str]:
+    """Sort key ordering ISO-8601 strings and epoch numbers by real time.
+
+    Plain string comparison misorders mixed timestamp formats ('…Z' vs
+    '+00:00', differing fractional digits); unparseable values fall back to
+    text ordering so they still sort deterministically after real timestamps.
+    """
+    if value is None or value == "":
+        return (0, 0.0, "")
+    number = None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        number = float(value)
+    else:
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            number = None
+    if number is not None:
+        # Heuristic epoch unit: values above ~10^11 are milliseconds.
+        if abs(number) > 10_000_000_000:
+            number /= 1000.0
+        return (1, number, "")
+    from datetime import datetime
+
+    try:
+        return (1, datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp(), "")
+    except ValueError:
+        return (2, 0.0, str(value))
+
+
 def key_value(record: dict[str, Any]) -> Any:
     key = as_dict(record.get("key"))
     for field in ("encoded_user_key", "user_key"):
@@ -94,6 +128,18 @@ def iter_payloads(record: dict[str, Any]) -> Iterable[tuple[str, dict[str, Any]]
             yield "blob", blob[1]
         elif isinstance(blob, dict):
             yield "blob", blob
+
+
+def has_task_state(payload: dict[str, Any]) -> bool:
+    """True when extract_task_state would find tasks in this payload.
+
+    Mirrors the state lookup in extract_task_state (payload.state or the
+    payload itself) with a plain dict-key check — cheap, and unlike a
+    serialized-prefix substring probe it cannot miss the key in large
+    payloads.
+    """
+    state = as_dict(payload.get("state")) or payload
+    return bool(as_dict(state.get("mainTaskDataMap")))
 
 
 def extract_text_and_tools(message: dict[str, Any]) -> list[dict[str, Any]]:
@@ -527,7 +573,7 @@ def extract_task_state(
                     "timestamp": timestamp,
                     "model_key": message_key,
                     "content": parts,
-                    "sort_index": int(extra.get("index") or index),
+                    "sort_index": int(extra["index"]) if extra.get("index") is not None else index,
                     "sequence": sequence,
                 })
 
@@ -606,7 +652,15 @@ def merge_existing_cache(
         tables = {row["name"] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if not {"projects", "sessions", "messages"}.issubset(tables):
             return
+        # A cache written by a different schema version cannot be trusted to
+        # merge field-by-field; start fresh instead of crashing on it.
+        if "meta" in tables:
+            version_row = db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
+            if version_row is not None and version_row["value"] != SCHEMA_VERSION:
+                return
         project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
+        session_columns = {row["name"] for row in db.execute("PRAGMA table_info(sessions)")}
+        message_columns = {row["name"] for row in db.execute("PRAGMA table_info(messages)")}
         project_select = "SELECT id,name,root_path,display_order FROM projects" if "root_path" in project_columns else "SELECT id,name,display_order FROM projects"
         for row in db.execute(project_select):
             projects.setdefault(
@@ -625,13 +679,20 @@ def merge_existing_cache(
         for row in db.execute("SELECT * FROM sessions"):
             current = sessions.setdefault(row["id"], {"id": row["id"], "sequence": -1})
             for key in ("project_id", "title", "section_id", "model", "model_key", "source_task_id"):
-                if current.get(key) in (None, "") and row[key] not in (None, ""):
+                if key in session_columns and current.get(key) in (None, "") and row[key] not in (None, ""):
                     current[key] = row[key]
-            current["created_at"] = current.get("created_at") or row["created_at"]
-            current["updated_at"] = current.get("updated_at") or row["updated_at"]
-            current["sequence"] = max(int(current.get("sequence", -1)), int(row["source_sequence"] or -1))
-            if row["model_key"] and row["model"]:
+            if "created_at" in session_columns:
+                current["created_at"] = current.get("created_at") or row["created_at"]
+            if "updated_at" in session_columns:
+                current["updated_at"] = current.get("updated_at") or row["updated_at"]
+            if "source_sequence" in session_columns:
+                current["sequence"] = max(int(current.get("sequence", -1)), int(row["source_sequence"] or -1))
+            if "model_key" in session_columns and "model" in session_columns and row["model_key"] and row["model"]:
                 models.setdefault(row["model_key"], row["model"])
+        # Messages need the full column set to merge meaningfully; an older
+        # schema missing any of them is skipped rather than crashed on.
+        if not {"id", "conversation_id", "role", "content_json"}.issubset(message_columns):
+            return
         for row in db.execute("SELECT * FROM messages"):
             content = json.loads(row["content_json"])
             cached_content = content if isinstance(content, list) else []
@@ -642,15 +703,15 @@ def merge_existing_cache(
             upsert_message(messages, {
                 "id": row["id"],
                 "conversation_id": row["conversation_id"],
-                "session_id": row["session_id"],
-                "section_id": row["section_id"],
+                "session_id": row["session_id"] if "session_id" in message_columns else None,
+                "section_id": row["section_id"] if "section_id" in message_columns else None,
                 "role": row["role"],
-                "timestamp": row["timestamp"],
-                "model": row["model"],
-                "model_key": row["model_key"],
+                "timestamp": row["timestamp"] if "timestamp" in message_columns else None,
+                "model": row["model"] if "model" in message_columns else None,
+                "model_key": row["model_key"] if "model_key" in message_columns else None,
                 "content": cached_content,
-                "sort_index": int(row["sort_index"] or 0),
-                "sequence": int(row["source_sequence"] or 0),
+                "sort_index": int(row["sort_index"] or 0) if "sort_index" in message_columns else 0,
+                "sequence": int(row["source_sequence"] or 0) if "source_sequence" in message_columns else 0,
             })
     finally:
         db.close()
@@ -683,14 +744,21 @@ def write_cache(output: Path, source: Path, projects: dict[str, dict[str, Any]],
                 by_conversation.setdefault(message["conversation_id"], []).append(message)
             for conversation_id, session in sessions.items():
                 conversation_messages = by_conversation.get(conversation_id, [])
-                times = sorted(m["timestamp"] for m in conversation_messages if m.get("timestamp"))
+                times = sorted(
+                    (m["timestamp"] for m in conversation_messages if m.get("timestamp")),
+                    key=timestamp_key,
+                )
                 created_candidates = [value for value in (times[0] if times else None, session.get("created_at")) if value]
                 updated_candidates = [value for value in (times[-1] if times else None, session.get("updated_at")) if value]
-                created_at = min(created_candidates) if created_candidates else None
-                updated_at = max(updated_candidates) if updated_candidates else created_at
+                created_at = min(created_candidates, key=timestamp_key) if created_candidates else None
+                updated_at = max(updated_candidates, key=timestamp_key) if updated_candidates else created_at
                 ordered_messages = sorted(
                     conversation_messages,
-                    key=lambda item: (item.get("timestamp") or "", int(item.get("sequence", 0)), int(item.get("sort_index", 0))),
+                    key=lambda item: (
+                        timestamp_key(item.get("timestamp")),
+                        int(item.get("sequence", 0)),
+                        int(item.get("sort_index", 0)),
+                    ),
                 )
                 model_keys = [m.get("model_key") for m in ordered_messages if m.get("model_key")]
                 model_key = model_keys[-1] if model_keys else session.get("model_key")
@@ -771,7 +839,7 @@ def build_cache(records_path: Path, output: Path, source: Path, warning_count: i
                     if source_kind == "inline":
                         extract_projects(payload, sequence, projects, sessions)
                         extract_models(payload, models)
-                    if source_kind == "blob" or "mainTaskDataMap" in json.dumps(payload, ensure_ascii=False)[:1000]:
+                    if source_kind == "blob" or has_task_state(payload):
                         extract_task_state(payload, sequence, projects, sessions, messages)
             except Exception:
                 bad_lines += 1
