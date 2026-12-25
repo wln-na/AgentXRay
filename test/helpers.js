@@ -50,8 +50,14 @@ function serverEnv(home, port) {
     DOUBAO_DIR: path.join(home, '.doubao', 'agent_mode', 'workspace', '.sessions'),
     WORKBUDDY_DIR: path.join(home, '.workbuddy', 'projects'),
     TRAE_DIR: path.join(home, '.trae', 'cli', 'sessions'),
+    COPILOT_DIR: path.join(home, '.copilot', 'session-state'),
     AGENTXRAY_LIBRARY_DIR: path.join(home, '.agentxray', 'library'),
     AGENTXRAY_ARCHIVE_DIR: path.join(home, '.agentxray', 'archive'),
+    AGENTXRAY_SESSION_LIFECYCLE_FILE: path.join(home, '.agentxray', 'session-lifecycle.json'),
+    AGENTXRAY_WORK_ITEM_STATE_FILE: path.join(home, '.agentxray', 'work-items.json'),
+    AGENTXRAY_WORK_ITEM_DECISION_STATE_FILE: path.join(home, '.agentxray', 'work-item-decisions.json'),
+    AGENTXRAY_INTERVENTION_STATE_FILE: path.join(home, '.agentxray', 'interventions.json'),
+    AGENTXRAY_WORK_ITEM_NOTIFICATION_SETTINGS_FILE: path.join(home, '.agentxray', 'work-item-notifications.json'),
   };
 }
 

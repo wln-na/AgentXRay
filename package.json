@@ -1,7 +1,7 @@
 {
   "name": "@alloevil/agent-xray",
   "version": "1.15.0",
-  "description": "Local-first dashboard for viewing AI agent session logs — supports OpenClaw, Codex, Claude Code, Claude Desktop, Hermes, OMP, DeepSeek Harness, Gemini CLI, Cursor, Doubao, WorkBuddy, and Trae CN",
+  "description": "Local-first multi-agent session inspector for coding agents — messages, tool calls, execution traces, token usage and tasks across 13 platforms.",
   "main": "server.js",
   "bin": {
     "agentxray": "bin/agentxray.js",
@@ -18,52 +18,71 @@
   ],
   "scripts": {
     "start": "node server.js",
+    "feishu": "node bin/feishu.js",
     "build:ui": "npm run build:contract && npm run build:pure && cd frontend && npm run build",
     "build:ui:full": "cd frontend && npm ci && cd .. && npm run build:ui",
     "prepare": "node -e \"process.exit(require('fs').existsSync('frontend/dist/index.html') ? 0 : 1)\" || npm run build:ui:full",
     "test": "node --test test/*.test.js",
-    "lint": "biome check .",
+    "lint": "biome check server.js bin lib scripts frontend/src public/js test desktop",
     "format": "biome check --write .",
     "prepublishOnly": "node -e \"if (!require('fs').existsSync('frontend/dist/index.html')) { console.error('frontend/dist missing — run npm run build:ui:full'); process.exit(1); }\"",
     "build:pure": "node scripts/build-legacy-pure.mjs",
-    "build:contract": "node scripts/gen-api-types.mjs"
+    "build:contract": "node scripts/gen-api-types.mjs",
+    "hooks:install": "node scripts/install-git-hooks.mjs",
+    "security:privacy": "node scripts/privacy-scan.mjs --worktree",
+    "security:privacy:staged": "node scripts/privacy-scan.mjs --staged",
+    "security:privacy:refs": "node scripts/privacy-scan.mjs --all-public-refs",
+    "security:audit": "npm audit --audit-level=high && npm audit --prefix frontend --audit-level=high"
   },
   "keywords": [
-    "agent",
-    "logs",
-    "viewer",
+    "ai-agent",
+    "coding-agents",
+    "agent-observability",
+    "session-inspector",
+    "local-first",
+    "multi-platform",
+    "tool-calls",
+    "execution-trace",
+    "token-usage",
+    "prompt-analysis",
+    "session-debugging",
     "claude-code",
     "codex",
+    "cursor",
+    "gemini-cli",
     "openclaw",
     "hermes",
-    "deepseek",
     "deepseek-harness",
-    "gemini",
-    "gemini-cli",
-    "jsonl",
-    "dashboard"
+    "workbuddy",
+    "github-copilot"
   ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/alloevil/AgentXRay.git"
   },
-  "homepage": "https://github.com/alloevil/AgentXRay#readme",
+  "homepage": "https://alloevil.github.io/AgentXRay/",
   "bugs": {
     "url": "https://github.com/alloevil/AgentXRay/issues"
   },
   "license": "MIT",
   "dependencies": {
+    "@larksuiteoapi/node-sdk": "^1.78.0",
     "better-sqlite3": "^13.0.3",
     "express": "^4.21.2",
-    "express-rate-limit": "^8.7.4"
+    "express-rate-limit": "^8.7.4",
+    "qrcode-terminal": "^0.12.0",
+    "ws": "^8.23.1"
   },
   "engines": {
-    "node": ">=18.17"
+    "node": ">=22"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.7"
   },
   "overrides": {
     "qs": "^6.16.0"
+  },
+  "optionalDependencies": {
+    "@andresaya/edge-tts": "^1.9.1"
   }
 }

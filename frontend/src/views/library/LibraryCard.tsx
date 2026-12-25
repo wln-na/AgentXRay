@@ -39,14 +39,14 @@ export function LibraryCard({ prompt, onEdit }: { prompt: LibraryPrompt; onEdit:
   });
 
   return (
-    <div className="rounded-lg border border-border bg-card p-4">
+    <div className="app-surface min-w-0 p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-sm font-semibold text-primary">/{prompt.name}</span>
+        <span className="min-w-0 break-all font-mono text-sm font-semibold text-primary">/{prompt.name}</span>
         <span className="rounded-full bg-muted px-2 py-px text-[0.7rem] text-muted-foreground">
           {prompt.source || 'manual'}
         </span>
         <span className="text-xs text-muted-foreground">{dateStr}</span>
-        <span className="ml-auto flex gap-1">
+        <span className="flex w-full flex-wrap gap-1 sm:ml-auto sm:w-auto">
           {TARGETS.map(({ target, label }) => {
             const installed = !!prompt.installed?.[target];
             return (
@@ -57,9 +57,9 @@ export function LibraryCard({ prompt, onEdit }: { prompt: LibraryPrompt; onEdit:
                 title={installed ? '点击卸载' : `安装为 /${prompt.name}`}
                 onClick={() => toggleInstall.mutate({ target, installed })}
                 className={cn(
-                  'rounded-full border px-2.5 py-0.5 text-[0.7rem] transition-colors disabled:opacity-50',
+                  'rounded-md border px-2.5 py-1 text-[0.7rem] transition-colors disabled:opacity-50',
                   installed
-                    ? 'border-primary bg-primary/15 text-primary'
+                    ? 'border-primary/30 bg-primary/5 text-primary'
                     : 'border-border text-muted-foreground hover:border-primary/50'
                 )}
               >
@@ -69,7 +69,7 @@ export function LibraryCard({ prompt, onEdit }: { prompt: LibraryPrompt; onEdit:
           })}
         </span>
       </div>
-      {prompt.description && <div className="mt-2 text-sm text-muted-foreground">{prompt.description}</div>}
+      {prompt.description && <div className="mt-2 break-words text-sm text-muted-foreground">{prompt.description}</div>}
       {prompt.tags?.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1">
           {prompt.tags.map((tag) => (
@@ -79,7 +79,7 @@ export function LibraryCard({ prompt, onEdit }: { prompt: LibraryPrompt; onEdit:
           ))}
         </div>
       )}
-      <div className={cn('mt-2', long && !expanded && 'max-h-40 overflow-hidden')}>
+      <div className={cn('mt-3 min-w-0 overflow-x-auto break-words', long && !expanded && 'max-h-40 overflow-hidden')}>
         <Markdown text={content} />
       </div>
       {long && (
@@ -91,7 +91,7 @@ export function LibraryCard({ prompt, onEdit }: { prompt: LibraryPrompt; onEdit:
           {expanded ? 'Show less' : 'Show more'}
         </button>
       )}
-      <div className="mt-3 flex gap-2">
+      <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
         <CopyButton text={content} />
         <Button variant="outline" size="sm" onClick={onEdit}>
           编辑

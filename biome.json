@@ -13,6 +13,9 @@
       "!public/js/pure.js"
     ]
   },
+  "vcs": {
+    "useIgnoreFile": true
+  },
   "formatter": {
     "enabled": true,
     "indentStyle": "space",

@@ -4,10 +4,10 @@
 
 ## Where we are (v1.15)
 
-- **12 platforms** — OpenClaw, Codex, Claude Code, Claude Desktop, Hermes (SQLite), OMP, DeepSeek Harness, Gemini CLI, Cursor, Doubao, WorkBuddy and Trae CN, parsed from their native log formats
-- **Session browser** with tool-call inspection, trace/waterfall view, spawn tracking and message timeline
+- **13 platforms** — OpenClaw, Codex, Claude Code, Claude Desktop, Hermes (SQLite), OMP, DeepSeek Harness, Gemini CLI, Cursor, Doubao, WorkBuddy, Trae CN and GitHub Copilot, parsed from their native log formats
+- **Session browser** with tool-call inspection, trace/waterfall view, spawn tracking, message timeline, task/triage views and per-session usage
 - **Prompt tooling** — extraction (noise filtered), template clustering with outcome attribution, Claude-powered rewrites, and a prompt library that installs entries as native slash commands
-- **Global search** across all platforms, insights dashboard, incremental session backup
+- **Global search** across all platforms, aggregate insights, daily token/cost dashboard and incremental session backup
 - **React + Vite frontend** served by an Express backend; 600+ tests on Node's built-in runner, CI on Node 22
 
 ## Roadmap
@@ -17,7 +17,7 @@
 - [x] **Gemini CLI adapter** (`~/.gemini/tmp`) — shipped (#5)
 - [ ] **More platform adapters** — opencode and Aider are the most-requested log formats; the per-platform module layout in `lib/platforms/` is designed for this
 - [x] **Session export & sharing** — render a session (with tool calls) to a standalone Markdown/HTML file you can attach to a bug report or blog post (#6)
-- [ ] **Cost & token analytics** — per-session and per-day token spend, broken down by model, building on the token counts we already parse for the summary panel
+- [ ] **Model-level cost analytics** — add a per-model breakdown on top of the existing per-session, per-day and per-platform token/cost views
 - [ ] **Watch mode ergonomics** — highlight the currently-active session and surface "agent is waiting for input" state in the sidebar
 
 ### Product

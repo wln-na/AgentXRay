@@ -1,0 +1,8 @@
+{
+  "id": "agentxray-workbuddy",
+  "name": "AgentXRay",
+  "description": "本机已存在的 WorkBuddy 主会话续聊",
+  "version": "1.0.0",
+  "ui": { "entry": { "title": "AgentXRay", "url": "./index.html" } },
+  "service": { "entry": "./index.cjs", "process": "fork" }
+}

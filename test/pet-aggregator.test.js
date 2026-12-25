@@ -111,6 +111,52 @@ describe('collectActiveSessions', () => {
 });
 
 describe('aggregatePetState', () => {
+  it('carries full voice events for every candidate, including waiting_input', async () => {
+    const text = '真实助手回复。'.repeat(20);
+    const platforms = fakePlatforms([
+      {
+        id: 'codex',
+        summaries: [
+          { id: 'wait', agent: 'worker', lastActivity: t(20) },
+          { id: 'done', lastActivity: t(1) },
+        ],
+        getSession: async (_dir, sid) => ({
+          messages: [
+            {
+              ...assistantMsg(text, t(sid === 'wait' ? 20 : 1)),
+              id: `msg-${sid}`,
+            },
+          ],
+        }),
+      },
+    ]);
+    const state = await aggregatePetState({ now: NOW, platforms });
+    assert.deepEqual(
+      state.sessions.map((s) => s.voice),
+      [
+        {
+          platform: 'codex',
+          agent: 'worker',
+          sessionId: 'wait',
+          messageId: 'msg-wait',
+          timestamp: t(20),
+          text,
+          fragments: [{ messageId: 'msg-wait', timestamp: t(20), text }],
+        },
+        {
+          platform: 'codex',
+          agent: null,
+          sessionId: 'done',
+          messageId: 'msg-done',
+          timestamp: t(1),
+          text,
+          fragments: [{ messageId: 'msg-done', timestamp: t(1), text }],
+        },
+      ]
+    );
+    assert.deepEqual(state.voice, state.sessions[0].voice);
+  });
+
   it('returns idle with null platform when nothing is active', async () => {
     const platforms = fakePlatforms([{ id: 'codex', summaries: [], getSession: async () => ({ messages: [] }) }]);
     const r = await aggregatePetState({ now: NOW, windowMs: DEFAULT_WINDOW_MS, platforms });

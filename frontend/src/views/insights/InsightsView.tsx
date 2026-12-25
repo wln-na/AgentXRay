@@ -10,7 +10,7 @@ import { InsightsScopeSeg } from './bits';
 import { GlobalInsights } from './GlobalInsights';
 import { SessionInsights } from './SessionInsights';
 
-export function InsightsView() {
+export function InsightsView({ hideScopeControl = false }: { hideScopeControl?: boolean }) {
   const insightsScope = useAppStore((s) => s.insightsScope);
   const setInsightsScope = useAppStore((s) => s.setInsightsScope);
   const selectedSessionId = useAppStore((s) => s.selectedSessionId);
@@ -24,8 +24,8 @@ export function InsightsView() {
   const effective = insightsScope === 'session' && hasSession ? 'session' : 'global';
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4">
-      <InsightsScopeSeg active={effective} hasSession={hasSession} onChange={setInsightsScope} />
+    <div className="app-page flex min-w-0 flex-col gap-5 [[hidden]_&]:!hidden">
+      {!hideScopeControl && <InsightsScopeSeg active={effective} hasSession={hasSession} onChange={setInsightsScope} />}
       {effective === 'session' ? <SessionInsights /> : <GlobalInsights />}
     </div>
   );

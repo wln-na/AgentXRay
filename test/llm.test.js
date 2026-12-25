@@ -143,7 +143,7 @@ test('rewrite goes through a configured OpenAI-compatible endpoint', async () =>
     await sendJson(base, 'PUT', '/api/settings/llm', {
       baseUrl: `${mock.base}/v1`,
       model: 'mock-model',
-      apiKey: 'sk-mock',
+      apiKey: 'fixture-api-key',
     });
 
     const result = await sendJson(base, 'POST', '/api/prompts/rewrite', { text: 'fix the login bug' });
@@ -154,9 +154,47 @@ test('rewrite goes through a configured OpenAI-compatible endpoint', async () =>
     assert.equal(mock.requests.length, 1);
     const req = mock.requests[0];
     assert.equal(req.url, '/v1/chat/completions');
-    assert.equal(req.auth, 'Bearer sk-mock');
+    assert.equal(req.auth, 'Bearer fixture-api-key');
     assert.equal(req.body.model, 'mock-model');
     assert.ok(req.body.messages[0].content.includes('fix the login bug'));
+  } finally {
+    await stop();
+    await mock.close();
+  }
+});
+
+test('attention prompt optimization uses its own structured contract', async () => {
+  const reply = JSON.stringify({
+    status: 'ready',
+    reason: '请求明确，且上下文包含 P0/P1',
+    questions: [],
+  });
+  const mock = await startMockOpenAi(reply);
+  const { base, stop } = await startServer(NO_CLI);
+  try {
+    await sendJson(base, 'PUT', '/api/settings/llm', { baseUrl: mock.base, model: 'mock-model' });
+    const result = await sendJson(base, 'POST', '/api/attention/prompt/optimize', {
+      request: '执行 P0 和 P1',
+      context: {
+        target: { platform: 'codex', title: 'Task', session_id: 'session-1' },
+        current_state: 'waiting',
+        pending: ['P0 修复登录', 'P1 补充测试'],
+        completed: [],
+        blockers: [],
+        recommended_action: '继续执行',
+      },
+    });
+    assert.equal(result.status, 'ready');
+    assert.match(result.rewrite, /执行 P0 和 P1/);
+    assert.match(result.rewrite, /当前会话参考/);
+    assert.equal(result.rewrite.includes('session-1'), false);
+    assert.equal(result.context_used, true);
+
+    const prompt = mock.requests[0].body.messages[0].content;
+    assert.match(prompt, /AgentXRay/);
+    assert.match(prompt, /Do not produce a general-purpose reusable prompt template/);
+    assert.match(prompt, /Do not write the final prompt/);
+    await sendJson(base, 'POST', '/api/attention/prompt/optimize', { context: {} }, 400);
   } finally {
     await stop();
     await mock.close();
@@ -191,6 +229,15 @@ test('no backend configured: rewrite explains itself, suggest-name degrades to n
     assert.equal(body.code, 'NO_LLM_BACKEND');
     assert.ok(body.error.includes('设置'), 'error carries setup guidance');
     assert.ok(body.error.includes('claude'), 'error mentions the CLI fallback');
+
+    const attentionRes = await fetch(`${base}/api/attention/prompt/optimize`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ request: '继续处理', context: {} }),
+    });
+    assert.equal(attentionRes.status, 503);
+    const attentionBody = await attentionRes.json();
+    assert.equal(attentionBody.code, 'NO_LLM_BACKEND');
 
     // suggest-name keeps its { name: null } contract
     const suggest = await sendJson(base, 'POST', '/api/library/suggest-name', { text: 'anything' });

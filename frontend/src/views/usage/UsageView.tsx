@@ -1,10 +1,12 @@
 // 用量 view — 每日 token 消耗：综合总量、分项统计、每日堆叠图和分应用明细。
 
 import { useQuery } from '@tanstack/react-query';
+import { BarChart3 } from 'lucide-react';
 import { useState } from 'react';
 import { getDailyUsage } from '@/api/client';
 import type { DailyUsageDay, DailyUsageTotals } from '@/api/types';
 import { PLATFORM_LABELS } from '@/api/types';
+import { PageIntro } from '@/components/PageIntro';
 import { SettingsDialog } from '@/components/SettingsDialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatCost } from '@/lib/pure';
@@ -142,78 +144,86 @@ export function UsageView() {
   const hasData = tokensOf(totals) > 0;
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-            用量统计
-            <span className="text-sm font-normal text-muted-foreground">每日 token 消耗</span>
-          </h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            包含输入、输出、缓存、Reasoning 与估算 token · 会话数含子代理
-          </p>
+    <div className="app-page flex min-w-0 flex-col gap-5 [[hidden]_&]:!hidden">
+      <PageIntro
+        Icon={BarChart3}
+        eyebrow="运行数据"
+        title="用量统计"
+        description="每日 token 消耗，包含输入、输出、缓存、Reasoning 与估算成本；会话数包含子代理。"
+        meta={`当前平台：${platformLabel(platform)}`}
+      />
+
+      <div className="work-page-toolbar flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="text-xs font-medium text-muted-foreground">统计范围</span>
+        <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
+          {(['platform', 'all'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setScope(value)}
+              aria-pressed={scope === value}
+              className={`shrink-0 rounded-md px-2.5 py-1.5 text-xs transition-colors ${
+                scope === value
+                  ? 'bg-primary/10 font-medium text-primary'
+                  : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+              }`}
+            >
+              {value === 'platform' ? '当前平台' : '全部平台'}
+            </button>
+          ))}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-panel-alt p-1">
-            {(['platform', 'all'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setScope(value)}
-                className={`rounded-md px-3 py-1 text-sm transition-colors ${
-                  scope === value
-                    ? 'bg-primary/20 text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {value === 'platform' ? '当前平台' : '全部平台'}
-              </button>
-            ))}
-          </div>
-          <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-panel-alt p-1">
-            {RANGES.map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => setDays(r)}
-                className={`rounded-md px-3 py-1 text-sm transition-colors ${
-                  days === r ? 'bg-primary/20 text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {r}天
-              </button>
-            ))}
-          </div>
+        <span className="hidden h-4 w-px bg-border sm:block" />
+        <span className="text-xs font-medium text-muted-foreground">时间范围</span>
+        <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
+          {RANGES.map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setDays(r)}
+              aria-pressed={days === r}
+              className={`shrink-0 rounded-md px-2.5 py-1.5 text-xs transition-colors ${
+                days === r
+                  ? 'bg-primary/10 font-medium text-primary'
+                  : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+              }`}
+            >
+              {r}天
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-panel-alt/60 px-3 py-2 text-xs text-muted-foreground">
+      <div className="app-surface flex flex-wrap items-center gap-2 px-3 py-3 text-xs text-muted-foreground">
         <span>统计范围：{scope === 'platform' ? platformLabel(platform) : '全部平台'}</span>
         <span>当前平台：{platformLabel(platform)}</span>
-        <span className="max-w-[420px] truncate" title={selectedDir || '默认目录'}>
+        <span className="min-w-0 max-w-full truncate sm:max-w-[420px]" title={selectedDir || '默认目录'}>
           目录：{selectedDir || '默认目录'}
         </span>
-        <span>自定义目录：{customDirCount}/12</span>
+        <span>
+          自定义目录：{customDirCount}/{Object.keys(settings).length}
+        </span>
         <button
           type="button"
           onClick={() => setSettingsOpen(true)}
-          className="ml-auto rounded-md border border-border px-2 py-1 text-xs text-foreground transition-colors hover:bg-secondary"
+          className="ml-auto rounded-md border border-border px-2.5 py-1.5 text-xs text-foreground transition-colors hover:bg-secondary"
         >
           目录设置
         </button>
       </div>
 
       {isPending ? (
-        <p className="text-sm text-muted-foreground">正在扫描会话统计用量…</p>
+        <div className="app-surface px-4 py-10 text-center text-sm text-muted-foreground">正在扫描会话统计用量…</div>
       ) : isError ? (
-        <p className="text-sm text-destructive">加载失败：{error instanceof Error ? error.message : String(error)}</p>
+        <div className="app-surface px-4 py-10 text-center text-sm text-destructive">
+          加载失败：{error instanceof Error ? error.message : String(error)}
+        </div>
       ) : !hasData ? (
-        <p className="text-sm text-muted-foreground">
+        <div className="app-surface px-4 py-10 text-center text-sm text-muted-foreground">
           近 {days} 天没有检测到 token 用量数据（会话日志里没有 usage / token 记录）。
-        </p>
+        </div>
       ) : (
         <>
-          <div className="flex flex-wrap gap-3">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <StatCard value={fmtTokens(tokensOf(totals))} label="综合 token" tone="token" />
             <StatCard value={fmtTokens(totals.input)} label="输入" tone="token" />
             <StatCard value={fmtTokens(totals.output)} label="输出" tone="token" />

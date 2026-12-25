@@ -6,112 +6,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { getSessionChild, searchSessions } from '@/api/client';
-import type { Platform, SearchMatch, SearchResult, SessionDetail, SessionMessage } from '@/api/types';
+import { searchSessions } from '@/api/client';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { getTextContent, parseTimestampMs } from '@/lib/pure';
 import { cn } from '@/lib/utils';
-import { dirForPlatform, useAppStore } from '@/store';
-import { isDisplayableMessage, messageAnchorId } from './lib';
-import { sessionDetailOptions, sessionsListOptions } from './queries';
-
-const PLAT_BADGE: Record<string, [string, string]> = {
-  openclaw: ['OpenClaw', '#3fb950'],
-  codex: ['Codex', '#58a6ff'],
-  'claude-code': ['Claude Code', '#d2a8ff'],
-  'claude-desktop': ['Claude Desktop', '#c690f0'],
-  hermes: ['Hermes', '#f78166'],
-  omp: ['OMP', '#ffd33d'],
-  dsh: ['DeepSeek', '#4d6bfe'],
-  gemini: ['Gemini', '#4285f4'],
-  doubao: ['Doubao', '#00a870'],
-  workbuddy: ['WorkBuddy', '#0052d9'],
-  trae: ['Trae CN', '#ff5a1f'],
-};
-
-const SOURCE_LABELS: Record<string, string> = {
-  message: '消息正文',
-  reasoning: '思考过程',
-  tool_arguments: '工具参数',
-  command: '执行命令',
-  tool_result: '工具结果',
-  working_directory: '工作目录',
-};
-
-interface HitRow {
-  result: SearchResult;
-  match: SearchMatch;
-  clickable: boolean;
-}
-
-function Highlighted({ text, q }: { text: string; q: string }) {
-  const kw = q.trim().split(/\s+/)[0];
-  if (!kw) return <>{text}</>;
-  const parts = text.split(new RegExp(`(${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
-  return (
-    <>
-      {parts.map((part, i) =>
-        i % 2 === 1 ? (
-          <mark key={i} className="rounded-sm bg-primary/30 px-0.5 text-foreground">
-            {part}
-          </mark>
-        ) : (
-          <span key={i}>{part}</span>
-        )
-      )}
-    </>
-  );
-}
-
-function messageSearchText(message: SessionMessage): string {
-  const parts = [getTextContent(message.content), message.reasoning || ''];
-  if (message.details) {
-    try {
-      parts.push(JSON.stringify(message.details));
-    } catch {
-      /* ignore unserializable details */
-    }
-  }
-  for (const content of message.content || []) {
-    for (const value of [content.arguments, content.input, content.content, content.summary, content.path]) {
-      if (typeof value === 'string') parts.push(value);
-      else if (value !== null && value !== undefined) {
-        try {
-          parts.push(JSON.stringify(value));
-        } catch {
-          /* ignore unserializable content */
-        }
-      }
-    }
-  }
-  return parts.join('\n').toLowerCase();
-}
-
-// Land on a message: prefer the backend-provided record id, then its timestamp,
-// else the first displayable message containing the first effective search term.
-function locateTargetMessage(messages: SessionMessage[], q: string, match: SearchMatch | null): string | null {
-  const visible = messages.filter(isDisplayableMessage);
-  if (match?.messageId) {
-    const byId = visible.find(
-      (message) =>
-        messageAnchorId(message) === match.messageId ||
-        message.id === match.messageId ||
-        message.toolCallId === match.messageId
-    );
-    if (byId) return messageAnchorId(byId);
-  }
-  const hitTs = match ? parseTimestampMs(match.timestamp) : null;
-  if (hitTs !== null) {
-    const byTs = visible.find((m) => parseTimestampMs(m.timestamp) === hitTs);
-    if (byTs) return messageAnchorId(byTs);
-  }
-  const kw = (match?.matchedTerm || q.trim().toLowerCase().split(/\s+/)[0] || '').toLowerCase();
-  if (kw) {
-    const byText = visible.find((m) => messageSearchText(m).includes(kw));
-    if (byText) return messageAnchorId(byText);
-  }
-  return null;
-}
+import { useAppStore } from '@/store';
+import { flattenSearchHits, Highlighted, openSearchHit, PLAT_BADGE, type SearchHit, SOURCE_LABELS } from './searchHits';
 
 export function CmdkDialog({
   open,
@@ -124,7 +23,7 @@ export function CmdkDialog({
 }) {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
-  const [rows, setRows] = useState<HitRow[] | null>(null);
+  const [rows, setRows] = useState<SearchHit[] | null>(null);
   const [hitCount, setHitCount] = useState(0);
   const [searching, setSearching] = useState(false);
   const [selected, setSelected] = useState(-1);
@@ -146,11 +45,7 @@ export function CmdkDialog({
       const results = await searchSessions(q, settings);
       if (seq !== seqRef.current) return; // stale response
       setHitCount(results.length);
-      setRows(
-        results.flatMap((result) =>
-          result.matches.map((match) => ({ result, match, clickable: !result.history && !!result.sessionId }))
-        )
-      );
+      setRows(flattenSearchHits(results));
     } catch (err) {
       if (seq !== seqRef.current) return;
       setRows([]);
@@ -184,55 +79,10 @@ export function CmdkDialog({
     timerRef.current = window.setTimeout(() => void runSearch(value.trim()), 300);
   };
 
-  const openHit = async (row: HitRow) => {
+  const openHit = async (row: SearchHit) => {
     if (!row.clickable) return; // history-only hit: original session was cleaned up
     onOpenChange(false);
-    const store = useAppStore.getState();
-    const plat = row.result.platform as Platform;
-    const agent = row.result.agent || '';
-    if (plat !== store.platform) store.setPlatform(plat);
-    if (agent && agent !== useAppStore.getState().selectedAgent) store.setSelectedAgent(agent);
-    store.setView('sessions');
-    try {
-      // Ask for a large first page: the jump target can be any session, and the
-      // list endpoint is paginated now, so an unbounded default page would miss it.
-      const scope = {
-        platform: plat,
-        agent,
-        includeArchived: store.includeArchived,
-        settings: store.settings,
-        limit: 500,
-      };
-      const list = await queryClient.fetchQuery(sessionsListOptions(scope));
-      const found = list.sessions.find((s) => s.id === row.result.sessionId);
-      if (!found) {
-        toast.error('会话不在当前列表中（可能已归档或被清理）');
-        return;
-      }
-      store.setSelectedSessionId(found.id);
-      let detail: SessionDetail;
-      if (
-        row.result.childSessionId &&
-        (plat === 'codex' || plat === 'claude-code' || plat === 'omp' || plat === 'dsh')
-      ) {
-        store.setViewingChildAgent(row.result.childSessionId);
-        detail = await getSessionChild(
-          plat,
-          found.id,
-          row.result.childSessionId,
-          dirForPlatform(store.settings, plat) || undefined
-        );
-      } else {
-        store.setViewingChildAgent(null);
-        detail = await queryClient.fetchQuery(
-          sessionDetailOptions({ platform: plat, sessionId: found.id, agent, settings: store.settings })
-        );
-      }
-      const target = locateTargetMessage(detail.messages, query, row.match);
-      if (target) store.requestScrollToMessage(target);
-    } catch (err) {
-      toast.error(`打开会话失败: ${(err as Error).message}`);
-    }
+    await openSearchHit(queryClient, row, query);
   };
 
   const clickableIndexes = (rows ?? []).map((r, i) => (r.clickable ? i : -1)).filter((i) => i >= 0);

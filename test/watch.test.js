@@ -8,6 +8,9 @@ const assert = require('node:assert/strict');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { startServer } = require('./helpers.js');
+const { parseWatchLines } = require('../lib/watch');
+const { PLATFORMS } = require('../lib/platforms');
+const { normalizeCursorRecord, parseCursorSessionFile } = require('../lib/platforms/cursor');
 
 const OMP1 = '019a0000-0000-7000-8000-00000000aaaa';
 const OMP1_FILE = path.join(
@@ -55,10 +58,10 @@ async function connectSse(url) {
   return {
     events,
     close: () => controller.abort(),
-    async waitFor(name, timeoutMs = 5000) {
+    async waitFor(name, timeoutMs = 5000, afterIndex = 0) {
       const deadline = Date.now() + timeoutMs;
       for (;;) {
-        const found = events.find((e) => e.event === name);
+        const found = events.slice(afterIndex).find((e) => e.event === name);
         if (found) return found;
         if (Date.now() > deadline) throw new Error(`timed out waiting for SSE event ${name}`);
         await sleep(25);
@@ -76,6 +79,43 @@ function ompUserLine(id, text) {
     message: { role: 'user', content: [{ type: 'text', text }], attribution: 'user' },
   });
 }
+
+it('parseWatchLines counts every valid JSON record across batches, including ignored records', () => {
+  const context = { recordOffset: 0 };
+  const seen = [];
+  const platform = {
+    watchParse(rec, line, sourceRecordIndex) {
+      seen.push({ rec, line, sourceRecordIndex });
+      return null;
+    },
+  };
+  assert.deepEqual(parseWatchLines(platform, ['{broken', '{}', 'null'], context), {
+    messages: [],
+    contextMessages: [],
+    sessionMeta: null,
+  });
+  assert.equal(context.recordOffset, 2);
+  parseWatchLines(platform, ['', 'false', '{"role":"assistant"}'], context);
+  assert.equal(context.recordOffset, 4);
+  assert.deepEqual(
+    seen.map(({ sourceRecordIndex }) => sourceRecordIndex),
+    [0, 1, 2, 3]
+  );
+  assert.equal(seen[0].line, '{}');
+  assert.equal(seen[1].rec, null);
+});
+
+it('cursor watch parsing forwards source positions while standalone registry calls remain unchanged', () => {
+  const record = { role: 'assistant', message: { content: [{ type: 'text', text: '测试已通过。' }] } };
+  const line = JSON.stringify(record);
+  assert.equal(PLATFORMS.cursor.watchParse(record, line).messages[0].id, null);
+  const context = { recordOffset: 5 };
+  const parsed = parseWatchLines(PLATFORMS.cursor, [line], context);
+  assert.ok(parsed.messages[0].id);
+  assert.deepEqual(parsed.messages, normalizeCursorRecord(record, 5));
+  assert.equal(context.recordOffset, 6);
+  assert.deepEqual(parseWatchLines(PLATFORMS.cursor, [line]).messages, normalizeCursorRecord(record, 0));
+});
 
 describe('watch SSE', () => {
   let srv;
@@ -115,6 +155,52 @@ describe('watch SSE', () => {
       const ev = await sse.waitFor('newMessages');
       const texts = ev.data.messages.map((m) => m.content[0].text);
       assert.deepEqual(texts, ['fixture: torn-line survivor', 'fixture: post-torn message']);
+    } finally {
+      sse.close();
+    }
+  });
+
+  it('cursor repeated replies keep full-parse IDs across initial history and multiple SSE tail batches', async () => {
+    const sessionId = 'cursor-watch-repeated';
+    const filePath = path.join(
+      srv.home,
+      '.cursor',
+      'projects',
+      '-fixtures-project-cursor',
+      'agent-transcripts',
+      sessionId,
+      `${sessionId}.jsonl`
+    );
+    const user = JSON.stringify({ role: 'user', message: { content: [{ type: 'text', text: '再测试一次。' }] } });
+    const assistant = JSON.stringify({
+      role: 'assistant',
+      message: { content: [{ type: 'text', text: '测试已通过。' }] },
+    });
+    await fsp.mkdir(path.dirname(filePath), { recursive: true });
+    await fsp.writeFile(filePath, `${user}\n{broken\n\n${assistant}\nnull\n{"type":"turn_ended"}\n`);
+    const initial = await parseCursorSessionFile(filePath);
+    const sse = await connectSse(`${srv.base}/api/watch?platform=cursor&sessionId=${sessionId}`);
+    try {
+      assert.equal((await sse.waitFor('connected')).data.messageCount, 2);
+      await fsp.appendFile(filePath, user.slice(0, 30));
+      await sleep(400);
+      assert.equal(sse.events.filter((event) => event.event === 'newMessages').length, 0);
+
+      await fsp.appendFile(filePath, `${user.slice(30)}\n${assistant}\n`);
+      const first = await sse.waitFor('newMessages');
+      const afterIndex = sse.events.length;
+      await fsp.appendFile(filePath, `{"type":"turn_ended"}\n${user}\n${assistant}\n`);
+      const second = await sse.waitFor('newMessages', 5000, afterIndex);
+      const streamed = [...first.data.messages, ...second.data.messages];
+      const full = await parseCursorSessionFile(filePath);
+      assert.ok(streamed.every((message) => typeof message.id === 'string'));
+      assert.deepEqual(streamed, full.messages.slice(initial.messages.length));
+      assert.deepEqual(full.messages.slice(0, initial.messages.length), initial.messages);
+      assert.equal(new Set(full.messages.map((message) => message.id)).size, full.messages.length);
+      assert.deepEqual(
+        sse.events.filter((event) => event.event === 'error'),
+        []
+      );
     } finally {
       sse.close();
     }

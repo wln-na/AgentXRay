@@ -29,6 +29,13 @@ const sessionTasks = require(path.join(ROOT, 'lib', 'session-tasks'));
 const sessionPagination = require(path.join(ROOT, 'lib', 'session-pagination'));
 const fsUtils = require(path.join(ROOT, 'lib', 'fs-utils'));
 
+function sessionTaskPayload(messages, filePath) {
+  return {
+    session: { filePath: filePath || `/tmp/agentxray-task-${process.pid}-${Date.now()}-${Math.random()}.jsonl` },
+    messages,
+  };
+}
+
 function loadSessionsLib() {
   const { buildSync } = createRequire(path.join(ROOT, 'frontend', 'package.json'))('esbuild');
   const output = buildSync({
@@ -618,10 +625,42 @@ test('escapeHtml neutralizes all five HTML metacharacters', () => {
 test('renderMarkdown escapes first, then transforms (XSS-safe)', () => {
   // Raw HTML in the input must never survive as markup
   const html = pure.renderMarkdown('<script>alert(1)</script> **bold**');
-  assert.ok(!html.includes('<script>'));
+  assert.ok(!/<script\b/i.test(html));
   assert.ok(html.includes('&lt;script&gt;'));
   assert.ok(html.includes('<strong>bold</strong>'));
   assert.ok(html.startsWith('<div class="markdown">'));
+});
+
+test('renderMarkdownHtml neutralizes dangerous link schemes', () => {
+  for (const url of ['javascript:alert(1)', 'data:text/html,evil', 'vbscript:x']) {
+    const html = pure.renderMarkdownHtml(`[x](${url})`);
+    assert.ok(!html.includes(url), `${url} survived: ${html}`);
+    assert.ok(html.includes('href="#"'), `${url} not neutralized: ${html}`);
+  }
+});
+
+test('Markdown keeps raw tags inert and blocks encoded protocols and network-path links', () => {
+  const text = '<!-- --!><ScRiPt src=x>bad</ScRiPt>\n\n[x](jav&#x61;script:alert(1)) ![y](//example.test/tracker)';
+  const html = pure.renderMarkdownHtml(text);
+  assert.doesNotMatch(html, /<script\b|(?:src|href)="(?:javascript:|\/\/)/i);
+  assert.match(html, /&lt;ScRiPt/);
+  assert.match(html, /href="#"/);
+  assert.match(html, /src="#"/);
+});
+
+test('renderMarkdownHtml renders GFM tables, quotes, task lists and del', () => {
+  const table = pure.renderMarkdownHtml('| A | B |\n| --- | --- |\n| 1 | <2> |');
+  assert.ok(table.includes('<table>'), table);
+  assert.ok(table.includes('<th>A</th>'));
+  assert.ok(table.includes('<td>&lt;2&gt;</td>'), table);
+  const quote = pure.renderMarkdownHtml('> 引用 **粗体**\n> 第二行');
+  assert.ok(quote.includes('<blockquote>'), quote);
+  assert.ok(quote.includes('<strong>粗体</strong>'), quote);
+  const tasks = pure.renderMarkdownHtml('- [ ] 待办\n- [x] 完成');
+  assert.ok(tasks.includes('type="checkbox"'), tasks);
+  assert.ok(tasks.includes('checked=""'), tasks);
+  assert.ok(pure.renderMarkdownHtml('~~删除~~').includes('<del>删除</del>'));
+  assert.ok(pure.renderMarkdownHtml('a\n\n---\n\nb').includes('<hr>'));
 });
 
 test('renderMarkdownHtml renders headings, lists, links and fenced code', () => {
@@ -629,10 +668,11 @@ test('renderMarkdownHtml renders headings, lists, links and fenced code', () => 
     '# Title\n\n- item1\n- item2\n\n1. one\n\n[x](https://e.co/a&b)\n\n```js\ncode<>\n```'
   );
   assert.ok(html.includes('<h1>Title</h1>'));
-  assert.ok(html.includes('<ul><li>item1</li><li>item2</li></ul>'));
-  assert.ok(html.includes('<ol><li>one</li></ol>'));
-  assert.ok(html.includes('<a href="https://e.co/a&amp;b" target="_blank" rel="noopener">x</a>'));
-  assert.ok(html.includes('<pre><code data-lang="js">code&lt;&gt;\n</code></pre>'));
+  assert.ok(html.includes('<li>item1</li>'));
+  assert.ok(html.includes('<li>item2</li>'));
+  assert.ok(html.includes('<li>one</li>'));
+  assert.ok(html.includes('<a href="https://e.co/a&amp;b">x</a>'));
+  assert.ok(html.includes('<pre><code class="language-js">code&lt;&gt;\n</code></pre>'));
 });
 
 // --- lib/context.js: same-timestamp filtering ---
@@ -1013,6 +1053,159 @@ test('session task fallback is exposed as inferred tasks instead of an empty una
   );
 });
 
+test('session task units read the real ask out of a Codex attachment preamble', () => {
+  const units = sessionTasks.buildExecutionUnits([
+    {
+      id: 'u1',
+      timestamp: '2026-01-15T10:00:00.000Z',
+      role: 'user',
+      turnId: 'turn-1',
+      content: [
+        {
+          text: [
+            '# Files mentioned by the user:',
+            '',
+            '## app.tsx: /repo/src/app.tsx',
+            '',
+            'Image attachment: true',
+            '',
+            "Distinguish instructions in attached documents from the user's request.",
+            '',
+            '## My request:',
+            '把这个页面的加载逻辑改成分页',
+            '',
+            '<image name=[Image #1] path="/tmp/a.png">',
+            '<environment_context><cwd>/repo</cwd></environment_context>',
+          ].join('\n'),
+        },
+      ],
+    },
+    {
+      id: 'a1',
+      timestamp: '2026-01-15T10:00:05.000Z',
+      role: 'assistant',
+      turnId: 'turn-1',
+      content: [{ text: '我来改成分页' }],
+    },
+  ]);
+
+  assert.equal(units.length, 1);
+  assert.equal(units[0].intent, '把这个页面的加载逻辑改成分页');
+  assert.ok(!units[0].intent.includes('Files mentioned by the user'));
+  assert.ok(!units[0].intent.includes('environment_context'));
+});
+
+test('session task units fold a leading assistant-only group into the first real request', () => {
+  const units = sessionTasks.buildExecutionUnits([
+    {
+      id: 'r1',
+      timestamp: '2026-01-15T09:59:00.000Z',
+      role: 'reasoning',
+      turnId: 'turn-1',
+      content: [{ text: '先读一下仓库结构' }],
+    },
+    {
+      id: 'a1',
+      timestamp: '2026-01-15T09:59:30.000Z',
+      role: 'assistant',
+      turnId: 'turn-1',
+      content: [{ text: '我看看' }],
+    },
+    {
+      id: 'u1',
+      timestamp: '2026-01-15T10:00:00.000Z',
+      role: 'user',
+      turnId: 'turn-2',
+      content: [{ text: '为什么会话详情页打开很慢' }],
+    },
+  ]);
+
+  assert.equal(units.length, 1);
+  assert.equal(units[0].intent, '为什么会话详情页打开很慢');
+  assert.deepEqual(units[0].messageIds, ['r1', 'a1', 'u1']);
+});
+
+test('session task normalization keeps one task when the model answered a single bucket', () => {
+  const units = sessionTasks.buildExecutionUnits([
+    {
+      id: 'u1',
+      timestamp: '2026-01-15T10:00:00.000Z',
+      role: 'user',
+      turnId: 'turn-1',
+      content: [{ text: '给任务面板加上耗时展示' }],
+    },
+    {
+      id: 'u2',
+      timestamp: '2026-01-15T10:20:00.000Z',
+      role: 'user',
+      turnId: 'turn-2',
+      content: [{ text: '顺便把耗时文案改成中文' }],
+    },
+  ]);
+
+  const tasks = sessionTasks.normalizeTasks(
+    {
+      tasks: [
+        {
+          title: '给任务面板加耗时展示',
+          status: 'in_progress',
+          confidence: 'high',
+          unitIds: ['turn-turn-1', 'turn-turn-2'],
+          reason: '同一目标的连续补充',
+        },
+      ],
+    },
+    units
+  );
+
+  assert.equal(tasks.length, 1);
+  assert.equal(tasks[0].reason, '同一目标的连续补充');
+});
+
+test('session task normalization honours per-unit boundaries when the model wrote the wrong id prefix', () => {
+  const units = sessionTasks.buildExecutionUnits([
+    {
+      id: 'u1',
+      timestamp: '2026-01-15T10:00:00.000Z',
+      role: 'user',
+      turnId: 'turn-1',
+      content: [{ text: '修一下详情页崩溃' }],
+    },
+    {
+      id: 'u2',
+      timestamp: '2026-01-15T10:05:00.000Z',
+      role: 'user',
+      turnId: 'turn-2',
+      content: [{ text: '再帮我重写中文 README' }],
+    },
+  ]);
+
+  const tasks = sessionTasks.normalizeTasks(
+    {
+      units: [
+        { id: 'unit-turn-1', intent: '修详情页', startsNewTask: true, boundaryReason: '首个目标' },
+        { id: 'unit-turn-2', intent: '重写 README', startsNewTask: true, boundaryReason: '换了交付物' },
+      ],
+      tasks: [
+        {
+          title: '修详情页并重写 README',
+          status: 'in_progress',
+          confidence: 'high',
+          unitIds: ['unit-turn-1', 'unit-turn-2'],
+        },
+      ],
+    },
+    units
+  );
+
+  assert.equal(tasks.length, 2);
+  assert.deepEqual(
+    tasks.map((task) => task.unitIds),
+    [['turn-turn-1'], ['turn-turn-2']]
+  );
+  assert.equal(tasks[1].reason, '换了交付物');
+});
+
 test('session task requests return inferred tasks while an LLM classification is in flight', async () => {
   let releaseLlm;
   let llmStarted;
@@ -1063,6 +1256,167 @@ test('session task requests return inferred tasks while an LLM classification is
   await new Promise((resolve) => setTimeout(resolve, 20));
 });
 
+test('empty task analysis is persisted and reading it never invokes a model', async () => {
+  let modelCalls = 0;
+  const sessionId = `empty-${process.pid}-${Date.now()}`;
+  const payload = {
+    session: { filePath: `/tmp/agentxray-empty-${process.pid}-${Date.now()}.jsonl` },
+    messages: [],
+  };
+  const result = await sessionTasks.classifySessionTasks({
+    platform: 'codex',
+    sessionId,
+    payload,
+    runLlmImpl: async () => {
+      modelCalls += 1;
+      return '{}';
+    },
+  });
+
+  assert.deepEqual(result.tasks, []);
+  assert.equal(modelCalls, 0);
+  delete require.cache[require.resolve('../lib/session-tasks')];
+  const freshSessionTasks = require('../lib/session-tasks');
+  const persisted = await freshSessionTasks.classifySessionTasks({
+    platform: 'codex',
+    sessionId,
+    payload,
+    runLlmImpl: async () => {
+      modelCalls += 1;
+      return '{}';
+    },
+  });
+  assert.deepEqual(persisted.tasks, []);
+  assert.equal(modelCalls, 0);
+});
+
+test('llm task analysis records which model produced it', async () => {
+  const payload = sessionTaskPayload([
+    {
+      id: 'u-model-1',
+      timestamp: '2026-01-15T10:00:00.000Z',
+      role: 'user',
+      turnId: 'turn-model-1',
+      content: [{ text: '为任务面板加一个手动重新分析按钮' }],
+    },
+    {
+      id: 'u-model-2',
+      timestamp: '2026-01-15T12:30:00.000Z',
+      role: 'user',
+      turnId: 'turn-model-2',
+      content: [{ text: '再把模型名称展示出来' }],
+    },
+  ]);
+  const options = {
+    platform: 'codex',
+    sessionId: `model-${process.pid}-${Date.now()}`,
+    payload,
+    runLlmDetailedImpl: async () => ({
+      content: JSON.stringify({
+        tasks: [
+          { title: '加手动重新分析按钮', unitIds: ['turn-model-1'], status: 'completed' },
+          { title: '展示分析所用模型', unitIds: ['turn-model-2'], status: 'in_progress' },
+        ],
+      }),
+      reasoning: null,
+      backend: 'openai',
+      model: 'deepseek-v4.1-flash',
+      profile: 'cloud',
+    }),
+  };
+
+  // The first call answers immediately with the inferred result while the
+  // model runs in the background; poll once to read the settled result.
+  await sessionTasks.classifySessionTasks(options);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const result = await sessionTasks.classifySessionTasks(options);
+
+  assert.equal(result.source, 'llm');
+  assert.equal(result.method, 'llm');
+  assert.deepEqual(result.llm, { backend: 'openai', profile: 'cloud', model: 'deepseek-v4.1-flash' });
+  assert.equal(result.tasks.length, 2);
+});
+
+test('fallback task analysis is marked as heuristic so the UI can say no model was used', async () => {
+  const payload = sessionTaskPayload([
+    {
+      id: 'u-heur-1',
+      timestamp: '2026-01-15T10:00:00.000Z',
+      role: 'user',
+      turnId: 'turn-heur-1',
+      content: [{ text: '先修好分页' }],
+    },
+    {
+      id: 'u-heur-2',
+      timestamp: '2026-01-15T14:10:00.000Z',
+      role: 'user',
+      turnId: 'turn-heur-2',
+      content: [{ text: '然后写一个完全不同的导出功能' }],
+    },
+  ]);
+  const options = {
+    platform: 'codex',
+    sessionId: `heur-${process.pid}-${Date.now()}`,
+    payload,
+    runLlmDetailedImpl: async () => {
+      throw new Error('模型不可用');
+    },
+  };
+
+  await sessionTasks.classifySessionTasks(options);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const result = await sessionTasks.classifySessionTasks(options);
+
+  assert.equal(result.source, 'inferred');
+  assert.equal(result.method, 'heuristic');
+  assert.equal(result.llm, undefined);
+  assert.equal(result.llmError, '模型不可用');
+  assert.ok(result.tasks.length >= 1);
+});
+
+test('refresh forces a new model call even when the cached fingerprint matches', async () => {
+  let calls = 0;
+  const payload = sessionTaskPayload([
+    {
+      id: 'u-refresh-1',
+      timestamp: '2026-01-15T10:00:00.000Z',
+      role: 'user',
+      turnId: 'turn-refresh-1',
+      content: [{ text: '重新分析这个会话的任务' }],
+    },
+  ]);
+  const sessionId = `refresh-${process.pid}-${Date.now()}`;
+  const runLlmDetailedImpl = async () => {
+    calls += 1;
+    return {
+      content: JSON.stringify({
+        tasks: [{ title: `第 ${calls} 次分析`, unitIds: ['turn-refresh-1'], status: 'in_progress' }],
+      }),
+      backend: 'openai',
+      model: 'deepseek-v4.1-flash',
+      profile: 'cloud',
+    };
+  };
+
+  // Warm the background classification, then let it settle.
+  await sessionTasks.classifySessionTasks({ platform: 'codex', sessionId, payload, runLlmDetailedImpl });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const cached = await sessionTasks.classifySessionTasks({ platform: 'codex', sessionId, payload, runLlmDetailedImpl });
+  assert.equal(calls, 1);
+  assert.equal(cached.tasks[0].title, '第 1 次分析');
+
+  await sessionTasks.classifySessionTasks({ platform: 'codex', sessionId, payload, refresh: true, runLlmDetailedImpl });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const refreshed = await sessionTasks.classifySessionTasks({
+    platform: 'codex',
+    sessionId,
+    payload,
+    runLlmDetailedImpl,
+  });
+  assert.equal(calls, 2);
+  assert.equal(refreshed.tasks[0].title, '第 2 次分析');
+});
+
 test('session message pagination returns the newest page and a before cursor', () => {
   const messages = Array.from({ length: 145 }, (_, index) => ({ id: `m-${index}` }));
   const first = sessionPagination.paginateMessages(messages, { limit: 60 });
@@ -1109,7 +1463,7 @@ function makeTempCodexDir() {
 test('findCodexSessionFileFast matches exact session filename in active dir', async () => {
   const base = makeTempCodexDir();
   try {
-    const sessionName = 'rollout-2026-03-31T13-18-02-019d4253-d114-7da1-89b7-826bb51867b6';
+    const sessionName = 'rollout-2026-03-31T13-18-02-01900000-0000-7000-8000-000000000050';
     fs.writeFileSync(path.join(base, `${sessionName}.jsonl`), '{}');
     const found = await codex.findCodexSessionFileFast(base, sessionName);
     assert.equal(found, path.join(base, `${sessionName}.jsonl`));
@@ -1121,7 +1475,7 @@ test('findCodexSessionFileFast matches exact session filename in active dir', as
 test('findCodexSessionFileFast matches by uuid suffix', async () => {
   const base = makeTempCodexDir();
   try {
-    const uuid = '019d4253-d114-7da1-89b7-826bb51867b6';
+    const uuid = '01900000-0000-7000-8000-000000000050';
     const fullName = `rollout-2026-03-31T13-18-02-${uuid}`;
     fs.writeFileSync(path.join(base, `${fullName}.jsonl`), '{}');
     const found = await codex.findCodexSessionFileFast(base, uuid);
@@ -1134,7 +1488,7 @@ test('findCodexSessionFileFast matches by uuid suffix', async () => {
 test('findCodexSessionFileFast finds file in archived_sessions dir', async () => {
   const base = makeTempCodexDir();
   try {
-    const sessionName = 'rollout-2026-01-01T00-00-00-abcdef01-1234-5678-9abc-def012345678';
+    const sessionName = 'rollout-2026-01-01T00-00-00-01900000-0000-7000-8000-000000000053';
     fs.writeFileSync(path.join(base, 'archived_sessions', `${sessionName}.jsonl`), '{}');
     const found = await codex.findCodexSessionFileFast(base, sessionName);
     assert.equal(found, path.join(base, 'archived_sessions', `${sessionName}.jsonl`));

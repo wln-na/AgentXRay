@@ -553,7 +553,9 @@ export function buildTraceTurns(msgs: SessionMessage[], agentSpans: AgentSpan[] 
         ts: t,
         msgId: m.id,
         estimatedDurationMs:
-          typeof m.details?.estimatedDurationMs === 'number' && m.details.estimatedDurationMs > 0
+          typeof m.details === 'object' &&
+          typeof m.details?.estimatedDurationMs === 'number' &&
+          m.details.estimatedDurationMs > 0
             ? m.details.estimatedDurationMs
             : null,
         args: m.details ?? null,

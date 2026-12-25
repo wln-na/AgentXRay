@@ -93,7 +93,7 @@ test('parseWorkbuddySessionFile returns session meta + ordered messages', async 
   const filePath = path.join(ROOT, PROJECT, 'wb-fixture-session-0001.jsonl');
   const { session, messages } = await wb.parseWorkbuddySessionFile(filePath);
   assert.equal(session.id, 'wb-fixture-session-0001');
-  assert.equal(session.cwd, '/Users/linda/Projects/fixtures');
+  assert.equal(session.cwd, '/Users/example/Projects/fixtures');
   assert.equal(session.title, '解读 pet 聚合器');
   assert.equal(session.sourcePath, filePath);
   const roles = messages.map((m) => m.role);

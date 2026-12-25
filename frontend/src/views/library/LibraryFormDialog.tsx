@@ -134,9 +134,9 @@ function FormInner({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="max-h-[85dvh] max-w-xl overflow-y-auto rounded-[10px] border-border bg-card sm:rounded-[10px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+          <DialogTitle className="flex flex-wrap items-center gap-2">
             {isEdit ? '编辑 Prompt' : '新建 Prompt'}
             {source === 'history' && (
               <span className="rounded-full bg-muted px-2 py-px text-[0.7rem] font-normal text-muted-foreground">

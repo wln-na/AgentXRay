@@ -478,10 +478,10 @@ test('estimateToolDurationMs memoizes by tool name and returns deterministic res
 test('stripDoubaoNoise removes injected context blocks (current-state, system-reminder, etc.)', () => {
   const doubao = require('../lib/platforms/doubao');
   const cleaned = doubao.stripDoubaoNoise(
-    '那为什么run_end_date 和 queued_dttm 校验成功了并创建加白工单了。是不是不改也可以？\n' +
-      '<current-state>\nProject: aws-log-collector\nFolders:\n- /Users/linda/Projects/aicode_library/byted_game/aws-log-collector\n</current-state>'
+    '两项时间校验都通过了，还要修改配置吗？\n' +
+      '<current-state>\nProject: fixture-log-collector\nFolders:\n- /Users/example/Projects/fixture-log-collector\n</current-state>'
   );
-  assert.equal(cleaned, '那为什么run_end_date 和 queued_dttm 校验成功了并创建加白工单了。是不是不改也可以？');
+  assert.equal(cleaned, '两项时间校验都通过了，还要修改配置吗？');
   assert.equal(doubao.stripDoubaoNoise('hello\n<system-reminder>injected</system-reminder> world'), 'hello\n world');
   assert.equal(
     doubao.stripDoubaoNoise('<usage_guide>rules</usage_guide>\n<current-state>state</current-state>task'),
@@ -493,10 +493,10 @@ test('stripDoubaoNoise removes injected context blocks (current-state, system-re
 test('mergeDoubaoMessages dedupes same user message when the cached copy carries injected blocks', () => {
   const doubao = require('../lib/platforms/doubao');
   const make = (role, text, extra = {}) => ({ role, content: [{ type: 'text', text }], ...extra });
-  const question = '那为什么run_end_date 和 queued_dttm 校验成功了并创建加白工单了。是不是不改也可以？';
+  const question = '两项时间校验都通过了，还要修改配置吗？';
   const trajectory = [make('user', question, { timestamp: '2026-10-13T07:53:14.745Z' })];
   const cached = [
-    make('user', `${question}\n<current-state>\nProject: aws-log-collector\n</current-state>`, {
+    make('user', `${question}\n<current-state>\nProject: fixture-log-collector\n</current-state>`, {
       id: '58404863764344322',
       timestamp: '2026-10-13T07:52:43.403Z',
     }),

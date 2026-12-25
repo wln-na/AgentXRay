@@ -43,6 +43,416 @@ export interface ContextUsage {
   [key: string]: unknown;
 }
 
+export interface AttentionEvidence {
+  type: string;
+  label: string;
+  value: string | null;
+  message_id: string | null;
+  source: string;
+  inferred: boolean;
+  [key: string]: unknown;
+}
+
+export interface AttentionSessionRef {
+  platform: string;
+  session_id: string;
+  agent?: string | null;
+  title: string | null;
+  cwd: string | null;
+  project_path: string | null;
+  lifecycle?: 'active' | 'archived' | 'deleted';
+  operable?: boolean;
+  archived?: boolean;
+  evidence: AttentionEvidence[];
+  [key: string]: unknown;
+}
+
+export interface AttentionItem {
+  attention_id: string;
+  kind: 'needs_follow_up' | 'unfinished_task' | 'blocked' | 'attention_conflict';
+  priority: 'critical' | 'high' | 'medium' | 'low';
+  priority_score: number;
+  priority_reasons: string[];
+  title: string;
+  reason: string;
+  status: 'open';
+  platform: string;
+  session_refs: AttentionSessionRef[];
+  project_path: string | null;
+  cwd: string | null;
+  last_activity: string | null;
+  recommended_action: string;
+  evidence: AttentionEvidence[];
+  confidence: 'high' | 'medium' | 'low';
+  inferred: boolean;
+  objective: string | null;
+  current_state: string;
+  completed: string[];
+  pending: string[];
+  blockers: string[];
+  work_item_id?: string;
+  work_item_lifecycle?: 'active' | 'archived' | 'deleted';
+  work_item_progress?: 'running' | 'waiting_user' | 'blocked' | 'completed';
+  task_refs?: { [key: string]: unknown }[];
+  operable?: boolean;
+  unavailable_reason?: string | null;
+  [key: string]: unknown;
+}
+
+export interface AttentionHandoff {
+  source: 'agentxray';
+  attention_id: string;
+  title: string;
+  reason: string;
+  status: 'open';
+  objective: string | null;
+  current_state: string;
+  completed: string[];
+  pending: string[];
+  blockers: string[];
+  recommended_action: string;
+  acceptance_criteria: string[];
+  session_refs: AttentionSessionRef[];
+  confidence: 'high' | 'medium' | 'low';
+  [key: string]: unknown;
+}
+
+export interface AttentionTargetQuery {
+  platform: string;
+  session_id: string;
+  agent?: string | null;
+  [key: string]: unknown;
+}
+
+export interface AttentionTargetContext {
+  source: 'agentxray';
+  attention_id: string;
+  target: InterventionTarget;
+  title: string;
+  reason: string;
+  objective: string | null;
+  current_state: string;
+  completed: string[];
+  pending: string[];
+  blockers: string[];
+  recommended_action: string;
+  acceptance_criteria: string[];
+  session_refs: AttentionSessionRef[];
+  confidence: 'high' | 'medium' | 'low';
+  inferred: boolean;
+  [key: string]: unknown;
+}
+
+export interface AttentionQuery {
+  status?: 'open';
+  kind?: 'needs_follow_up' | 'unfinished_task' | 'blocked' | 'attention_conflict';
+  platform?: string;
+  include_low_confidence?: boolean;
+  include_unavailable?: boolean;
+  [key: string]: unknown;
+}
+
+export interface AttentionResponse {
+  generated_at: string;
+  items: AttentionItem[];
+  [key: string]: unknown;
+}
+
+export interface WorkItemTaskAnalysis {
+  method?: string | null;
+  model?: string | null;
+  purpose?: string | null;
+  purpose_detail?: string | null;
+  total: number;
+  unfinished: number;
+  completed: number;
+  trustworthy: boolean;
+  generated_at?: string | null;
+  [key: string]: unknown;
+}
+
+export interface WorkItem {
+  work_item_id: string;
+  attention_id: string;
+  kind: 'needs_follow_up' | 'unfinished_task' | 'blocked' | 'attention_conflict';
+  priority: 'critical' | 'high' | 'medium' | 'low';
+  priority_score: number;
+  priority_reasons: string[];
+  title: string;
+  reason: string;
+  status: string;
+  lifecycle: 'active' | 'archived' | 'deleted';
+  progress: 'running' | 'waiting_user' | 'blocked' | 'completed';
+  inferred: boolean;
+  confidence: 'high' | 'medium' | 'low';
+  evidence: AttentionEvidence[];
+  session_refs: AttentionSessionRef[];
+  task_refs: { [key: string]: unknown }[];
+  operable: boolean;
+  unavailable_reason: string | null;
+  platform: string;
+  project_path: string | null;
+  cwd: string | null;
+  last_activity: string | null;
+  recommended_action: string;
+  objective: string | null;
+  current_state: string;
+  completed: string[];
+  pending: string[];
+  blockers: string[];
+  task_analysis?: WorkItemTaskAnalysis | null;
+  source_work_item_ids: string[];
+  confirmed: boolean;
+  [key: string]: unknown;
+}
+
+export interface WorkItemResponse {
+  generated_at: string;
+  snapshot_version: string;
+  items: WorkItem[];
+  [key: string]: unknown;
+}
+
+export interface WorkItemAdvanceDecision {
+  status: 'ready' | 'in_progress' | 'blocked' | 'needs_user_decision' | 'completed' | 'insufficient_context';
+  decision_type: string;
+  final_prompt: string;
+  recommended_next_step: { [key: string]: unknown };
+  recommendation_reason: string;
+  evidence: string[];
+  missing: string[];
+  conflicts: string[];
+  needs_user_confirmation: string[];
+  clarifying_questions: string[];
+  out_of_scope_suggestions: string[];
+  context_available?: boolean;
+  context_error?: string | null;
+  risk_level: 'low' | 'medium' | 'high';
+  approval_required: boolean;
+  approval_reasons: string[];
+  [key: string]: unknown;
+}
+
+export interface WorkItemApproval {
+  handoff_id: string;
+  decision_id?: string | null;
+  approval_url: string;
+  approval_required: boolean;
+  expires_at: string;
+  message: string;
+  message_required: boolean;
+  target: InterventionTarget;
+  target_fingerprint: string;
+  snapshot_version: string;
+  work_item_snapshot_version: string | null;
+  approval_reasons: string[];
+  required_fields: string[];
+  [key: string]: unknown;
+}
+
+export interface WorkItemAdvanceResponse {
+  ok: true;
+  status: 'awaiting_approval' | 'sent' | 'completed' | 'sending' | 'delivery_unknown' | 'failed';
+  work_item_id: string;
+  snapshot_version: string;
+  target: InterventionTarget;
+  decision_id?: string | null;
+  decision: WorkItemAdvanceDecision;
+  approval: WorkItemApproval | null;
+  intervention?: AttentionIntervention | null;
+  receipt_id?: string;
+  idempotent?: boolean;
+  [key: string]: unknown;
+}
+
+export interface WorkItemApprovalResponse {
+  ok: true;
+  status: 'sent';
+  work_item_id: string;
+  snapshot_version: string;
+  decision_id?: string | null;
+  decision: WorkItemAdvanceDecision;
+  approval: WorkItemApproval | null;
+  receipt_id: string;
+  intervention: AttentionIntervention;
+  [key: string]: unknown;
+}
+
+export interface WorkItemDecisionApproval {
+  handoff_id: string;
+  status: string;
+  expires_at: string;
+  error: string | null;
+  approval_reasons: string[];
+  message: string;
+  [key: string]: unknown;
+}
+
+export interface WorkItemDecisionRecord {
+  decision_id: string;
+  decision_key: string;
+  work_item_id: string;
+  work_item_snapshot_version: string;
+  target: { [key: string]: unknown };
+  target_fingerprint: string;
+  snapshot_version: string;
+  decision: { [key: string]: unknown };
+  policy: { [key: string]: unknown };
+  approval_id: string | null;
+  status: string;
+  auto_advance_depth: number;
+  trigger_event_id: string | null;
+  created_at: string;
+  updated_at: string;
+  approval?: WorkItemDecisionApproval | null;
+  [key: string]: unknown;
+}
+
+export interface WorkItemTurnEventRecord {
+  event_id: string;
+  type: 'turn_completed';
+  handoff_id: string;
+  decision_id: string | null;
+  work_item_id: string;
+  evidence: { [key: string]: unknown };
+  status: 'pending' | 'completed' | 'failed' | 'stopped';
+  attempts: number;
+  last_error: string | null;
+  next_attempt_at: string | null;
+  result: { [key: string]: unknown } | null;
+  created_at: string;
+  updated_at: string;
+  [key: string]: unknown;
+}
+
+export interface WorkItemHistoryResponse {
+  generated_at: string;
+  work_item_id: string;
+  decisions: WorkItemDecisionRecord[];
+  turn_events: WorkItemTurnEventRecord[];
+  page: WorkItemHistoryPage;
+  [key: string]: unknown;
+}
+
+export interface WorkItemHistoryQuery {
+  limit?: number;
+  decision_offset?: number;
+  turn_offset?: number;
+  decision_status?: string;
+  turn_status?: string;
+  [key: string]: unknown;
+}
+
+export interface WorkItemHistoryPage {
+  limit: number;
+  decision_offset: number;
+  turn_event_offset: number;
+  decision_total: number;
+  turn_event_total: number;
+  has_more_decisions: boolean;
+  has_more_turn_events: boolean;
+  [key: string]: unknown;
+}
+
+export interface WorkItemQuietHours {
+  enabled: boolean;
+  start: string;
+  end: string;
+  timezone: string;
+  [key: string]: unknown;
+}
+
+export interface WorkItemNotificationSettings {
+  enabled: boolean;
+  quiet_hours: WorkItemQuietHours;
+  muted_work_item_ids: string[];
+  [key: string]: unknown;
+}
+
+export interface WorkItemNotificationSettingsResponse {
+  settings: WorkItemNotificationSettings;
+  [key: string]: unknown;
+}
+
+export interface InterventionTarget {
+  platform: string;
+  agent: string | null;
+  session_id: string;
+  title: string;
+  cwd: string | null;
+  project_path: string | null;
+  target_fingerprint: string;
+  snapshot: { [key: string]: unknown };
+  activity: { [key: string]: unknown };
+  [key: string]: unknown;
+}
+
+export interface AttentionIntervention {
+  source: 'agentxray';
+  schema_version: number;
+  acceptance_criteria: string[];
+  inferred: boolean;
+  phase_evidence?: { [key: string]: unknown };
+  handoff_id: string;
+  attention_id: string;
+  platform: string;
+  agent: string | null;
+  session_id: string;
+  title: string;
+  cwd: string | null;
+  project_path: string | null;
+  target: InterventionTarget;
+  target_fingerprint: string;
+  snapshot_version: string;
+  snapshot: { [key: string]: unknown };
+  activity: { [key: string]: unknown };
+  session_refs: AttentionSessionRef[];
+  reason: string;
+  objective: string | null;
+  current_state: string;
+  completed: string[];
+  pending: string[];
+  blockers: string[];
+  recommended_action: string;
+  confidence: 'high' | 'medium' | 'low';
+  work_item_id?: string | null;
+  work_item_snapshot_version?: string | null;
+  decision_id?: string | null;
+  auto_advance_depth?: number;
+  trigger_event_id?: string | null;
+  decision?: { [key: string]: unknown } | null;
+  approval_kind?: 'send_prompt' | 'review_decision';
+  approval_required?: boolean;
+  approval_reasons?: string[];
+  source_kind?: string;
+  expires_at: string;
+  user_request: string;
+  optimized_prompt: string;
+  idempotency_key: string;
+  status: 'created' | 'sending' | 'awaiting_agent' | 'advanced' | 'delivery_unknown' | 'failed' | 'expired';
+  delivery: { [key: string]: unknown } | null;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+  [key: string]: unknown;
+}
+
+export interface AttentionInterventionResponse {
+  ok?: boolean;
+  accepted?: boolean;
+  receipt_id?: string;
+  intervention: AttentionIntervention;
+  [key: string]: unknown;
+}
+
+export interface AttentionInterventionError {
+  ok: false;
+  code: string;
+  message: string;
+  details?: { [key: string]: unknown };
+  [key: string]: unknown;
+}
+
 export interface SessionSummary {
   id: string;
   timestamp?: string | null;
@@ -63,6 +473,8 @@ export interface SessionSummary {
   status?: string | null;
   source?: string | null;
   archived?: boolean;
+  lifecycle?: 'active' | 'archived' | 'deleted';
+  unavailable_reason?: string | null;
   lastRole?: 'user' | 'assistant' | null;
   lastTurnOutcome?: 'delivered' | 'interrupted' | 'empty' | null;
   parentThreadId?: string | null;
@@ -71,6 +483,7 @@ export interface SessionSummary {
   agentNickname?: string | null;
   tokenUsage?: MessageUsage | null;
   contextUsage?: ContextUsage | null;
+  taskSummary?: SessionTaskSummary | null;
   [key: string]: unknown;
 }
 
@@ -84,9 +497,39 @@ export interface ListPage {
   [key: string]: unknown;
 }
 
+export interface SessionProjectOption {
+  key: string;
+  name: string;
+  path: string | null;
+  label: string;
+  count: number;
+  duplicateName: boolean;
+  [key: string]: unknown;
+}
+
+export interface SessionStatusCounts {
+  working: number;
+  needs_follow_up: number;
+  done: number;
+  idle: number;
+  total: number;
+  [key: string]: unknown;
+}
+
+export interface SessionListFilters {
+  total: number;
+  projectTotal: number;
+  projects: SessionProjectOption[];
+  years: string[];
+  months: string[];
+  statuses: SessionStatusCounts;
+  [key: string]: unknown;
+}
+
 export interface SessionsPage {
   sessions: SessionSummary[];
   page: ListPage;
+  filters?: SessionListFilters;
   [key: string]: unknown;
 }
 
@@ -94,13 +537,17 @@ export interface SessionMessage {
   id: string | null;
   timestamp: string | null;
   role: string;
+  phase?: string;
+  channel?: string;
+  injected?: boolean;
+  compactionPhase?: 'start' | 'complete';
   content: MessageContentPart[] | null;
   usage: MessageUsage | null;
   model: string | null;
   provider: string | null;
   toolCallId: string | null;
   toolName: string | null;
-  details: { [key: string]: unknown } | null;
+  details: { [key: string]: unknown } | string | null;
   isError: boolean;
   [key: string]: unknown;
 }
@@ -200,6 +647,7 @@ export interface SessionTaskRecord {
   statusMessageId: string | null;
   unitIds?: string[];
   evidenceMessageIds?: string[];
+  reason?: string | null;
   [key: string]: unknown;
 }
 
@@ -209,10 +657,40 @@ export interface SessionTaskAnalysis {
   sessionId: string;
   generatedAt: string;
   source: 'llm' | 'inferred' | 'unavailable';
+  method?: 'llm' | 'heuristic' | 'none';
+  llm?: { backend?: string | null; profile?: string | null; model?: string | null; [key: string]: unknown } | null;
   tasks: SessionTaskRecord[];
   llmError?: string | null;
   classificationPending?: boolean;
   fingerprint?: string | null;
+  [key: string]: unknown;
+}
+
+export interface IntelligenceItem {
+  kind: 'fact' | 'inference' | 'unknown';
+  text: string;
+  refs: number[];
+  refIds: (string | null)[];
+  [key: string]: unknown;
+}
+
+export interface IntelligenceReport {
+  items: IntelligenceItem[];
+  covered: number;
+  partial: boolean;
+  createdAt: string;
+  [key: string]: unknown;
+}
+
+export interface SessionIntelligence {
+  target: string;
+  model: string;
+  configured: boolean;
+  total: number;
+  analysis: IntelligenceReport | null;
+  answer: IntelligenceReport | null;
+  stale: boolean;
+  error: string | null;
   [key: string]: unknown;
 }
 
@@ -252,6 +730,14 @@ export interface SessionsListQuery {
   dir?: string;
   include_subagents?: boolean;
   include_archived?: boolean;
+  include_deleted?: boolean;
+  project?: string;
+  status?: 'working' | 'needs_follow_up' | 'done' | 'idle';
+  year?: string;
+  month?: string;
+  q?: string;
+  ids?: string;
+  time_zone?: string;
   [key: string]: unknown;
 }
 
@@ -281,6 +767,64 @@ export interface SessionTasksQuery {
   agent?: string;
   dir?: string;
   refresh?: boolean;
+  [key: string]: unknown;
+}
+
+export interface SessionTaskUnfinished {
+  key: string;
+  title: string;
+  summary?: string | null;
+  reason?: string | null;
+  status: 'pending' | 'in_progress';
+  source?: string | null;
+  confidence?: 'high' | 'medium' | 'low';
+  statusMessageId?: string | null;
+  unitIds?: string[];
+  evidenceMessageIds?: string[];
+  [key: string]: unknown;
+}
+
+export interface SessionTaskSummary {
+  platform: string;
+  sessionId: string;
+  analyzed: boolean;
+  trustworthy: boolean;
+  method?: string | null;
+  source?: string | null;
+  llmModel?: string | null;
+  generatedAt?: string | null;
+  purpose?: string | null;
+  purposeDetail?: string | null;
+  total: number;
+  unfinished: number;
+  unfinishedTasks: SessionTaskUnfinished[];
+  title?: string | null;
+  cwd?: string | null;
+  projectPath?: string | null;
+  projectId?: string | null;
+  projectName?: string | null;
+  lastActivity?: string | null;
+  userCount?: number;
+  assistantCount?: number;
+  toolCallCount?: number;
+  model?: string | null;
+  status?: string | null;
+  errorCount?: number;
+  archived?: boolean;
+  agent?: string | null;
+  lastRole?: 'user' | 'assistant' | null;
+  lastTurnOutcome?: 'delivered' | 'interrupted' | 'empty' | null;
+  [key: string]: unknown;
+}
+
+export interface SessionTasksIndexQuery {
+  include_empty?: boolean;
+  [key: string]: unknown;
+}
+
+export interface SessionTasksIndex {
+  generatedAt: string;
+  sessions: SessionTaskSummary[];
   [key: string]: unknown;
 }
 
@@ -385,3 +929,168 @@ export interface ContextQuery {
 }
 
 export type ContextMessageIds = string[];
+
+export interface FederationNodeCapabilities {
+  protocolVersion: 1;
+  capabilities: string[];
+  platforms: string[];
+  [key: string]: unknown;
+}
+
+export interface FederationSource {
+  id: string;
+  name: string;
+  sshAlias?: string;
+  port?: number;
+  enabled: boolean;
+  status: string;
+  error?: string;
+  [key: string]: unknown;
+}
+
+export interface FederationStatus {
+  sourceId: string;
+  sourceName: string;
+  status: string;
+  error?: string;
+  [key: string]: unknown;
+}
+
+export interface FederationItem {
+  sourceId: string;
+  sourceName: string;
+  platform: string;
+  agent: string;
+  session: SessionSummary;
+  [key: string]: unknown;
+}
+
+export interface FederationSearchMatch {
+  snippet: string;
+  role: string;
+  messageId?: string | null;
+  [key: string]: unknown;
+}
+
+export interface FederationSearchItem {
+  sourceId: string;
+  sourceName: string;
+  platform: string;
+  agent: string;
+  sessionId: string;
+  title: string;
+  cwd?: string;
+  matches: FederationSearchMatch[];
+  [key: string]: unknown;
+}
+
+export interface FederationPage {
+  items: (FederationItem | FederationSearchItem)[];
+  nextCursor: string | null;
+  total: number;
+  statuses: FederationStatus[];
+  partial: boolean;
+  [key: string]: unknown;
+}
+
+export interface FeishuGroupIssue {
+  id: string;
+  at: string;
+  detail: string;
+  rebuild: boolean;
+  alertFailed: boolean;
+  [key: string]: unknown;
+}
+
+export interface FeishuTopic {
+  url?: string;
+  issue?: FeishuGroupIssue;
+  chatId: string;
+  rootMessageId: string;
+  threadId?: string;
+  [key: string]: unknown;
+}
+
+export interface FeishuInbound {
+  at: string;
+  chatType: string;
+  messageType: string;
+  route: string;
+  status: string;
+  target?: string;
+  requestId?: string;
+  receipt?: string;
+  [key: string]: unknown;
+}
+
+export interface FeishuTarget {
+  platform: string;
+  sessionId: string;
+  url?: string;
+  issue?: FeishuGroupIssue;
+  lastActivity?: string;
+  readiness?: { readable: boolean; online: boolean; detail: string; [key: string]: unknown };
+  handle: string;
+  title?: string;
+  reply: boolean;
+  groupType?: string;
+  error: boolean;
+  chatId?: string;
+  rootMessageId?: string;
+  cockpitTopic?: FeishuTopic;
+  lastInbound?: FeishuInbound;
+  [key: string]: unknown;
+}
+
+export interface FeishuCommand {
+  requestId: string;
+  at: string;
+  updatedAt: string;
+  route: string;
+  platform: string;
+  sessionId: string;
+  status: string;
+  label: string;
+  detail?: string;
+  preview?: string;
+  position?: number;
+  expiresAt?: string;
+  canRetry: boolean;
+  sessionSent?: boolean;
+  cockpitSent?: boolean;
+  noticeFailed?: boolean;
+  [key: string]: unknown;
+}
+
+export interface FeishuChecks {
+  at: string;
+  items: { name: string; state: string; detail: string; [key: string]: unknown }[];
+  [key: string]: unknown;
+}
+
+export interface FeishuRuntime {
+  mode: string;
+  sleepSafe: boolean;
+  lastSeen: string;
+  heartbeat?: boolean;
+  online?: number;
+  detail?: string;
+  checkedAt?: string;
+  gapSeconds?: number;
+  recoveredAt?: string;
+  awake?: { supported: boolean; until?: string; [key: string]: unknown };
+  [key: string]: unknown;
+}
+
+export interface FeishuStatus {
+  configured: boolean;
+  commands?: FeishuCommand[];
+  checks?: FeishuChecks;
+  replies?: boolean;
+  targets: FeishuTarget[];
+  cockpit?: FeishuTopic | null;
+  runtime?: FeishuRuntime;
+  listener?: { state: string; error?: string; [key: string]: unknown };
+  lastInbound?: FeishuInbound | null;
+  [key: string]: unknown;
+}

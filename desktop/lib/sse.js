@@ -132,6 +132,7 @@ function createStateClient(opts = {}) {
   const port = opts.port || Number(process.env.AGENTXRAY_PET_PORT) || DEFAULT_PORT;
   const windowSec = opts.window === undefined ? DEFAULT_WINDOW : opts.window;
   const interval = opts.interval === undefined ? DEFAULT_INTERVAL : opts.interval;
+  const requestPath = opts.path || `/api/pet/state?window=${windowSec}&interval=${interval}`;
 
   // 惰性 require：避免在纯函数被 import 时就要求 http（也方便测试注入）。
   const httpGet = opts.httpGet || require('node:http').get;
@@ -140,6 +141,7 @@ function createStateClient(opts = {}) {
   const onState = opts.onState || (() => {});
   const onError = opts.onError || (() => {});
   const onStatus = opts.onStatus || (() => {});
+  const onEvent = opts.onEvent || (() => {});
   const setTimeoutFn = opts.setTimeout || setTimeout;
   const clearTimeoutFn = opts.clearTimeout || clearTimeout;
 
@@ -182,6 +184,7 @@ function createStateClient(opts = {}) {
       lastLivenessAt = now();
       return;
     }
+    if (evt.event !== PING_EVENT) onEvent(evt);
     if (evt.event === 'error') {
       // 后端能**解析出**一条 error 帧说明它仍然活着 → 先刷新存活时间再回调错误（设计 §3.1：
       // 「收到任一 SSE 帧」即刷新）。注意：只有解析出来的 error 帧算 liveness；传输层/socket
@@ -222,7 +225,7 @@ function createStateClient(opts = {}) {
 
   function connect() {
     if (stopped) return;
-    const path = `/api/pet/state?window=${windowSec}&interval=${interval}`;
+    const path = requestPath;
     let released = false;
     const release = () => {
       if (released) return;

@@ -47,7 +47,7 @@ export function PromptsHiddenDialog({ open, onOpenChange, hidden }: PromptsHidde
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[85dvh] max-w-2xl overflow-y-auto rounded-[10px] border-border bg-card sm:rounded-[10px]">
         <DialogHeader>
           <DialogTitle>🗑 已隐藏的 Prompt</DialogTitle>
         </DialogHeader>
@@ -59,7 +59,7 @@ export function PromptsHiddenDialog({ open, onOpenChange, hidden }: PromptsHidde
               {hidden.map((h) => (
                 <div
                   key={h.hash}
-                  className="flex items-center gap-2 rounded border border-border/70 px-2 py-1.5 text-xs"
+                  className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border px-3 py-2 text-xs"
                 >
                   <span className="shrink-0 text-muted-foreground">
                     {h.hiddenAt ? new Date(h.hiddenAt).toLocaleDateString() : '—'}

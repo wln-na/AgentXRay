@@ -4,6 +4,7 @@
 // failing message via the shared requestScrollToMessage store action.
 
 import { useQuery } from '@tanstack/react-query';
+import { BarChart3 } from 'lucide-react';
 import { getSessionFull } from '@/api/client';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -109,10 +110,21 @@ export function SessionInsights() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <h2 className="flex items-center gap-2 text-lg font-semibold">
-        本会话分析 <ScopeChip>📍 仅当前会话</ScopeChip>
-      </h2>
+    <div className="flex min-w-0 flex-col gap-5">
+      <header className="app-page-header work-page-header flex flex-wrap items-start gap-4">
+        <div className="work-page-title">
+          <span className="work-page-icon">
+            <BarChart3 className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 space-y-1.5">
+            <span className="work-page-eyebrow">当前会话的运行详情</span>
+            <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight">
+              本会话分析 <ScopeChip>📍 仅当前会话</ScopeChip>
+            </h2>
+            <p className="text-sm text-muted-foreground">查看工具调用、错误、耗时和 Token 使用情况。</p>
+          </div>
+        </div>
+      </header>
 
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="secondary">{sid.slice(0, 20)}</Badge>
@@ -122,7 +134,7 @@ export function SessionInsights() {
         </Badge>
       </div>
 
-      <div className="flex flex-wrap gap-3">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard value={st.toolCallCount} label="Tool Calls" />
         <StatCard value={`${errorRate}%`} label="Error Rate" tone={st.errorCount > 0 ? 'error' : undefined} />
         <StatCard value={st.retries.length} label="Retries" />

@@ -537,7 +537,7 @@ export function computeSessionInsights(msgs: SessionMessage[]): SessionInsightsS
         }
         turnToolErrors[name] = null;
       }
-      if (msg.details && typeof msg.details.durationMs === 'number') {
+      if (msg.details && typeof msg.details === 'object' && typeof msg.details.durationMs === 'number') {
         toolStats[name].totalDurationMs += msg.details.durationMs;
       }
       if (currentTurn) currentTurn.endTime = msgTs;

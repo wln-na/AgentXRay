@@ -11,6 +11,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 
 const ROOT = path.join(__dirname, '..');
 const FIXTURE_HOME = path.join(__dirname, 'fixtures', 'home');
@@ -23,6 +24,13 @@ const CODEX_COMPACTION_FILE = path.join(
   'rollout-2026-01-17T10-00-00-01900000-0000-7000-8000-000000000006.jsonl'
 );
 const CODEX_COMPACTION_ID = '01900000-0000-7000-8000-000000000006';
+const COPILOT_EVENTS_FILE = path.join(
+  FIXTURE_HOME,
+  '.copilot',
+  'session-state',
+  'cccc3333-4444-5555-6666-777788889999',
+  'events.jsonl'
+);
 
 // ---------------------------------------------------------------------------
 // Issue 1: Codex context single read
@@ -207,6 +215,10 @@ test('withInFlightDedup cleans up after failure so subsequent calls re-execute',
 test('parseCodexSessionFile concurrent calls share one file read via in-flight dedup', async () => {
   const { parseCodexSessionFile } = require(path.join(ROOT, 'lib', 'platforms', 'codex'));
 
+  // Start cold: the payload cache would otherwise serve the concurrent pair
+  // without opening the file at all, which would not exercise dedup.
+  parseCodexSessionFile.clearCache();
+
   const originalCreateReadStream = fs.createReadStream;
   let readCount = 0;
   fs.createReadStream = function (p, options) {
@@ -224,5 +236,92 @@ test('parseCodexSessionFile concurrent calls share one file read via in-flight d
     assert.equal(readCount, 1, 'concurrent parse calls should open the file only once');
   } finally {
     fs.createReadStream = originalCreateReadStream;
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Issue 4: payload cache for full-parsed session files
+//
+// The pet aggregator re-parses every live session's whole JSONL log on each
+// poll tick. These tests pin the contract that makes that cheap: repeated
+// parses of an unchanged file reuse the previous result, and any change to the
+// file (append → size, rewrite → mtime) forces a real re-parse.
+// ---------------------------------------------------------------------------
+
+test('parseCopilotSessionFile reuses the previous parse while the file is unchanged', async () => {
+  const { parseCopilotSessionFile } = require(path.join(ROOT, 'lib', 'platforms', 'copilot'));
+  const file = COPILOT_EVENTS_FILE;
+
+  parseCopilotSessionFile.clearCache();
+  const originalCreateReadStream = fs.createReadStream;
+  let readCount = 0;
+  fs.createReadStream = function (p, options) {
+    if (p === file) readCount++;
+    return originalCreateReadStream.call(this, p, options);
+  };
+
+  try {
+    const first = await parseCopilotSessionFile(file);
+    assert.equal(readCount, 1, 'first parse should read the file');
+
+    const second = await parseCopilotSessionFile(file);
+    assert.equal(readCount, 1, 'unchanged file should not be read again');
+    assert.equal(second, first, 'cached parse should return the same object');
+  } finally {
+    fs.createReadStream = originalCreateReadStream;
+    parseCopilotSessionFile.clearCache();
+  }
+});
+
+test('parseCopilotSessionFile re-parses after the file grows', async () => {
+  const { parseCopilotSessionFile } = require(path.join(ROOT, 'lib', 'platforms', 'copilot'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'xray-payload-cache-'));
+  const file = path.join(tmpDir, 'events.jsonl');
+  const line = (text) =>
+    `${JSON.stringify({
+      type: 'user.message',
+      id: `00000000-0000-4000-8000-00000000000${text.length}`,
+      timestamp: '2026-01-01T00:00:00.000Z',
+      data: { content: text, messageId: `m-${text.length}` },
+    })}\n`;
+  fs.writeFileSync(file, line('first prompt'));
+
+  try {
+    const first = await parseCopilotSessionFile(file);
+    assert.equal(first.messages.length, 1);
+
+    // Appending only touches size, which must still invalidate the entry.
+    fs.appendFileSync(file, line('second prompt'));
+    const second = await parseCopilotSessionFile(file);
+    assert.equal(second.messages.length, 2, 'append should be visible immediately');
+
+    // Rewriting in place can leave the size alone, so mtime must invalidate too.
+    fs.utimesSync(file, new Date(), new Date(Date.now() + 5000));
+    const third = await parseCopilotSessionFile(file);
+    assert.notEqual(third, second, 'mtime change should force a fresh parse');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('parseCodexSessionFile keys the payload cache on archivedDir too', async () => {
+  const { parseCodexSessionFile } = require(path.join(ROOT, 'lib', 'platforms', 'codex'));
+  const originalCreateReadStream = fs.createReadStream;
+  let readCount = 0;
+  fs.createReadStream = function (p, options) {
+    if (p === CODEX_COMPACTION_FILE) readCount++;
+    return originalCreateReadStream.call(this, p, options);
+  };
+
+  try {
+    parseCodexSessionFile.clearCache();
+    const archivedDir = path.join(FIXTURE_HOME, '.codex', 'archived_sessions');
+    await parseCodexSessionFile(CODEX_COMPACTION_FILE);
+    assert.equal(readCount, 1);
+    await parseCodexSessionFile(CODEX_COMPACTION_FILE, { archivedDir });
+    assert.equal(readCount, 2, 'a different archivedDir must not reuse the cached payload');
+  } finally {
+    fs.createReadStream = originalCreateReadStream;
+    parseCodexSessionFile.clearCache();
   }
 });

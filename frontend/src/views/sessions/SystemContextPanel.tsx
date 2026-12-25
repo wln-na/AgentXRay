@@ -55,6 +55,11 @@ const KIND_LABELS: Record<string, string> = {
   // Codex user-message injections (provenance=agents_md / harness)
   'agents-md': '项目指令 (AGENTS.md)',
   'injected-context': '注入上下文',
+  // GitHub Copilot agent events
+  'system-message': '系统提示词',
+  'hook-context': 'Hook 注入上下文',
+  'instruction-update': '运行时指令更新',
+  compaction: '上下文压缩摘要',
 };
 
 const PRE_CLASS =
@@ -68,7 +73,7 @@ const DIFF_LINE_STYLES: Record<ContextDiffRow['type'], string> = {
 };
 
 function sourceKindOf(message: SessionMessage): string {
-  const kind = message.details?.sourceKind;
+  const kind = typeof message.details === 'object' ? message.details?.sourceKind : null;
   return typeof kind === 'string' && kind.trim() ? kind : 'unknown';
 }
 

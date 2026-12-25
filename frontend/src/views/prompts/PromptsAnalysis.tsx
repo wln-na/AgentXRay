@@ -72,7 +72,7 @@ export function PromptsAnalysis({
 
   if (loading) {
     return (
-      <section className="rounded-lg border border-border bg-card p-3">
+      <section className="app-surface min-w-0 p-4 sm:p-5">
         <h3 className="mb-2 text-sm font-semibold">📊 Prompt 画像</h3>
         <div className="text-sm text-muted-foreground">
           LLM 分析中… 已耗时 <span className="text-foreground">{elapsed}s</span> · 约 1-3 分钟(聚类 → 归因 → 主题标注 →
@@ -90,8 +90,8 @@ export function PromptsAnalysis({
   const displayClusters = (a.clusters || []).filter((c) => c.count > 1).slice(0, 20);
 
   return (
-    <section className="rounded-lg border border-border bg-card p-3">
-      <h3 className="mb-2 text-sm font-semibold">
+    <section className="app-surface min-w-0 p-4 sm:p-5">
+      <h3 className="mb-3 text-sm font-semibold leading-6">
         📊 Prompt 画像{' '}
         <span className="font-normal text-muted-foreground">
           — {a.totalClusters} 个模板簇 / {a.generatedAt ? new Date(a.generatedAt).toLocaleString() : '—'}
@@ -127,7 +127,7 @@ export function PromptsAnalysis({
             const open = expanded[ci] ?? false;
             const s = c.suggestion;
             return (
-              <div key={ci} className="rounded border border-border/70">
+              <div key={ci} className="min-w-0 overflow-hidden rounded-md border border-border">
                 <div
                   role="treeitem"
                   tabIndex={0}
@@ -171,7 +171,7 @@ export function PromptsAnalysis({
                   </Button>
                 </div>
                 {open && (
-                  <div className="border-t border-border/70 p-2 text-sm">
+                  <div className="overflow-x-auto break-words border-t border-border/70 p-3 text-sm">
                     {s ? (
                       <>
                         {s.assessment && <div className="text-foreground/90">{s.assessment}</div>}

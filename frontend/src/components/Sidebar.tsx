@@ -1,20 +1,24 @@
-// Left sidebar: header/settings + session search (type = filter, Enter = ⌘K
-// global search), OpenClaw agent nav, archived/auto-refresh/auto-scroll
-// toggles, and the (virtualized) session list.
+// Left sidebar: header/settings, OpenClaw agent nav,
+// archived/auto-refresh/auto-scroll toggles, and the (virtualized) session
+// list. The search box now lives in the PlatformBar nav bar (SessionSearch),
+// which writes searchTerm/searchMatchedIds into the store.
 
 import { useQuery } from '@tanstack/react-query';
-import { Search, Settings, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
-import { getAgents, searchSessions } from '@/api/client';
-import { PLATFORM_LABELS } from '@/api/types';
+import { ChevronDown, Settings, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useId, useState } from 'react';
+import { getAgents } from '@/api/client';
 import { SettingsDialog } from '@/components/SettingsDialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
 import { useAppStore } from '@/store';
-import { CmdkDialog } from '@/views/sessions/CmdkDialog';
+import { isNativeLocalScope, useSessionBrowser } from '@/views/federation/scope';
 import { SessionList } from '@/views/sessions/SessionList';
+
+const FederationSessionList = lazy(() =>
+  import('@/views/federation/FederationView').then((module) => ({ default: module.FederationSessionList }))
+);
 
 function ToggleRow({
   label,
@@ -86,240 +90,125 @@ function AgentNav() {
 export function Sidebar({
   mobileOpen,
   onMobileOpenChange,
+  onCollapse,
 }: {
   mobileOpen: boolean;
   onMobileOpenChange: (open: boolean) => void;
+  onCollapse: () => void;
 }) {
+  const view = useAppStore((s) => s.view);
+  const browserScope = useSessionBrowser((s) => s.scope);
+  const aggregate = view === 'sessions' && !isNativeLocalScope(browserScope);
   const platform = useAppStore((s) => s.platform);
-  const settings = useAppStore((s) => s.settings);
   const includeArchived = useAppStore((s) => s.includeArchived);
   const setIncludeArchived = useAppStore((s) => s.setIncludeArchived);
   const autoRefresh = useAppStore((s) => s.autoRefresh);
   const setAutoRefresh = useAppStore((s) => s.setAutoRefresh);
   const autoScroll = useAppStore((s) => s.autoScroll);
   const setAutoScroll = useAppStore((s) => s.setAutoScroll);
+  const searchTerm = useAppStore((s) => s.searchTerm);
+  const searchMatchedIds = useAppStore((s) => s.searchMatchedIds);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [filterTerm, setFilterTerm] = useState('');
-  const [cmdkOpen, setCmdkOpen] = useState(false);
-  const [cmdkSeed, setCmdkSeed] = useState('');
-  const [matchedSessionIds, setMatchedSessionIds] = useState<Set<string> | null>(null);
-  const [isSearching, setIsSearching] = useState(false);
-  const [searchError, setSearchError] = useState('');
-  const searchRequestRef = useRef(0);
+  const [refreshOpen, setRefreshOpen] = useState(false);
+  const refreshId = useId();
 
   useEffect(() => {
-    searchRequestRef.current += 1;
-    setFilterTerm('');
-    setMatchedSessionIds(null);
-    setIsSearching(false);
-    setSearchError('');
-  }, [platform]);
-
-  // Full-text search within the current platform on Enter.
-  // Clearing the input restores the full session list.
-  const runPlatformSearch = async (q: string) => {
-    if (!q.trim()) {
-      setMatchedSessionIds(null);
-      setSearchError('');
-      return;
-    }
-    const requestId = searchRequestRef.current + 1;
-    searchRequestRef.current = requestId;
-    setIsSearching(true);
-    setSearchError('');
-    try {
-      const results = await searchSessions(q, settings, platform);
-      if (searchRequestRef.current !== requestId) return;
-      setMatchedSessionIds(new Set(results.flatMap((result) => (result.sessionId ? [result.sessionId] : []))));
-    } catch (searchError) {
-      if (searchRequestRef.current !== requestId) return;
-      setMatchedSessionIds(null);
-      setSearchError(searchError instanceof Error ? searchError.message : '全文搜索失败');
-    } finally {
-      if (searchRequestRef.current === requestId) setIsSearching(false);
-    }
-  };
-
-  const clearSearch = () => {
-    searchRequestRef.current += 1;
-    setFilterTerm('');
-    setMatchedSessionIds(null);
-    setIsSearching(false);
-    setSearchError('');
-  };
-
-  // Global ⌘K / Ctrl+K toggle (legacy document keydown)
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setCmdkSeed('');
-        setCmdkOpen((open) => !open);
-      }
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, []);
-
-  // Close mobile drawer when platform changes (e.g. via PlatformBar)
-  useEffect(() => {
-    if (mobileOpen) onMobileOpenChange(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [platform]);
-
-  useEffect(() => {
-    if (!mobileOpen) return;
+    if (!mobileOpen || settingsOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onMobileOpenChange(false);
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [mobileOpen, onMobileOpenChange]);
+  }, [mobileOpen, onMobileOpenChange, settingsOpen]);
 
   const sidebarContent = (
     <aside
-      className="flex h-full min-h-0 flex-col gap-3 overflow-hidden border-r border-border/60 bg-panel-alt/70 p-4 backdrop-blur-sm"
+      id="session-navigation"
+      className="app-sidebar flex h-full min-h-0 flex-col gap-2 overflow-hidden border-r border-border bg-panel-alt px-2 py-3"
       aria-label="会话列表与筛选"
     >
-      <div className="flex items-center justify-between">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-gradient-to-br from-primary to-assistant shadow-soft-sm" />
-            <h1 className="truncate text-[17px] font-semibold tracking-tight">AgentXRay</h1>
-          </div>
-          <div className="mt-0.5 pl-[18px] text-[11px] font-medium text-muted-foreground">
-            {PLATFORM_LABELS[platform]} 会话
-          </div>
-        </div>
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            title="设置"
-            onClick={() => setSettingsOpen(true)}
-            className="rounded-full"
-          >
-            <Settings className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            title="关闭会话列表"
-            aria-label="关闭会话列表"
-            className="rounded-full lg:hidden"
-            onClick={() => onMobileOpenChange(false)}
-          >
-            <X className="h-5 w-5" />
-          </Button>
-        </div>
+      <div className="flex justify-end min-[700px]:hidden">
+        <Button variant="ghost" size="icon" aria-label="关闭会话列表" onClick={() => onMobileOpenChange(false)}>
+          <X className="h-4 w-4" />
+        </Button>
       </div>
-      <div className="relative">
-        <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          type="search"
-          value={filterTerm}
-          onChange={(e) => {
-            searchRequestRef.current += 1;
-            setFilterTerm(e.target.value);
-            setMatchedSessionIds(null);
-            setIsSearching(false);
-            setSearchError('');
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              const q = filterTerm.trim();
-              if (!q) return;
-              setCmdkSeed(q);
-              setCmdkOpen(true);
-            } else if (e.key === 'Escape') {
-              clearSearch();
-            }
-          }}
-          placeholder="输入过滤 · 回车查看历史命中证据"
-          title="直接输入：按 ID/标题/首条消息过滤列表；按回车：跨平台搜索消息、思考、工具参数、命令和结果；Esc 清除"
-          className="pl-7 pr-16 text-xs"
+      {!aggregate && platform === 'openclaw' && <AgentNav />}
+      {aggregate ? (
+        <Suspense fallback={<p className="p-2 text-xs">正在加载会话列表…</p>}>
+          <FederationSessionList onSessionSelected={() => onMobileOpenChange(false)} onCollapse={onCollapse} />
+        </Suspense>
+      ) : (
+        <SessionList
+          filterTerm={searchTerm}
+          matchedSessionIds={searchMatchedIds}
+          onSessionSelected={() => onMobileOpenChange(false)}
+          onCollapse={onCollapse}
         />
-        {filterTerm ? (
-          <button
+      )}
+      <div className="app-sidebar-settings shrink-0 border-t border-border pt-2 text-muted-foreground">
+        <div className="flex items-center justify-between">
+          <Button
             type="button"
-            onClick={clearSearch}
-            className="absolute right-10 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
-            title="清除搜索"
+            variant="ghost"
+            className="h-9 gap-1 px-2 text-xs"
+            aria-expanded={refreshOpen}
+            aria-controls={refreshId}
+            onClick={() => setRefreshOpen((open) => !open)}
           >
-            <X className="h-3 w-3" />
-          </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => {
-            setCmdkSeed('');
-            setCmdkOpen(true);
-          }}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border px-1 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
-          title="全平台全局搜索（⌘K / Ctrl+K）"
-        >
-          ⌘K
-        </button>
-      </div>
-      {searchError ? (
-        <div className="flex items-start justify-between gap-2 rounded border border-destructive/30 bg-destructive/5 px-2 py-1.5 text-[11px] text-destructive">
-          <span className="min-w-0 break-words">全文搜索失败：{searchError}</span>
-          <button type="button" onClick={() => void runPlatformSearch(filterTerm)} className="shrink-0 underline">
-            重试
-          </button>
+            {autoRefresh ? '实时更新' : '手动刷新'}
+            <ChevronDown aria-hidden="true" className={cn('h-4 w-4', refreshOpen && 'rotate-180')} />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-9 gap-1 px-2 text-xs"
+            aria-haspopup="dialog"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Settings aria-hidden="true" className="h-4 w-4" />
+            设置
+          </Button>
         </div>
-      ) : matchedSessionIds !== null ? (
-        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-          <span>{isSearching ? '搜索中…' : `全文搜索命中 ${matchedSessionIds.size} 个会话`}</span>
-          <button type="button" onClick={clearSearch} className="text-primary hover:underline">
-            清除
-          </button>
-        </div>
-      ) : null}
-      {platform === 'openclaw' && <AgentNav />}
-      <div className="flex flex-wrap items-center gap-3">
-        {platform === 'openclaw' && (
+        <div id={refreshId} className={cn('flex-wrap items-center gap-3 py-2', refreshOpen ? 'flex' : 'hidden')}>
+          {!aggregate && platform === 'openclaw' && (
+            <ToggleRow
+              label="包含归档"
+              title="同时列出已归档的会话"
+              checked={includeArchived}
+              onChange={setIncludeArchived}
+            />
+          )}
           <ToggleRow
-            label="包含归档"
-            title="同时列出已归档的会话"
-            checked={includeArchived}
-            onChange={setIncludeArchived}
+            label="自动刷新"
+            title={aggregate ? '每 15 秒刷新列表；远程会话实时更新并每 10 秒核对' : '每 5 秒刷新列表；当前会话实时追加'}
+            checked={autoRefresh}
+            onChange={setAutoRefresh}
           />
-        )}
-        <ToggleRow
-          label="自动刷新"
-          title="每 5 秒刷新列表；当前会话通过 SSE 实时追加"
-          checked={autoRefresh}
-          onChange={setAutoRefresh}
-        />
-        <ToggleRow label="自动跟随" title="新消息到达时自动滚到最新" checked={autoScroll} onChange={setAutoScroll} />
+          <ToggleRow label="自动跟随" title="新消息到达时自动滚到最新" checked={autoScroll} onChange={setAutoScroll} />
+        </div>
       </div>
-      <SessionList
-        filterTerm={filterTerm}
-        matchedSessionIds={matchedSessionIds}
-        isSearching={isSearching}
-        onSessionSelected={() => onMobileOpenChange(false)}
-      />
     </aside>
   );
 
   return (
     <>
-      <div className="hidden h-full min-h-0 lg:block">{sidebarContent}</div>
-      {mobileOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="会话列表">
+      <div
+        className={cn(
+          'min-h-0 min-[700px]:relative min-[700px]:block min-[700px]:h-full',
+          mobileOpen ? 'fixed inset-x-0 bottom-0 top-[99px] z-40 min-[700px]:inset-auto min-[700px]:z-auto' : 'hidden'
+        )}
+      >
+        {mobileOpen ? (
           <button
             type="button"
-            className="absolute inset-0 bg-black/30"
-            aria-label="关闭会话列表"
+            className="absolute inset-0 bg-black/30 min-[700px]:hidden"
+            aria-label="关闭会话列表背景"
             onClick={() => onMobileOpenChange(false)}
           />
-          <div className="absolute inset-y-0 left-0 w-[min(88vw,360px)] shadow-xl">{sidebarContent}</div>
-        </div>
-      ) : null}
+        ) : null}
+        <div className="relative h-full w-[min(100vw,360px)] min-[700px]:w-full">{sidebarContent}</div>
+      </div>
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
-      <CmdkDialog open={cmdkOpen} onOpenChange={setCmdkOpen} seedQuery={cmdkSeed} />
     </>
   );
 }

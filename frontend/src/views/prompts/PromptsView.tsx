@@ -1,13 +1,14 @@
 // Prompts view — real-human prompt extraction grouped by directory.
-// 工具栏只保留：搜索 / 聚类分析 / 已隐藏管理。单条收藏与隐藏放在行内。
+// 发现页保留搜索、收藏与隐藏；分析页只在用户主动操作后运行 LLM。
 // 已移除：批量选择、琐碎 prompt 过滤、导出 JSON、单条 LLM 改写、画像三张图表。
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { getHiddenPrompts, getPromptAnalysis, getPrompts } from '@/api/client';
-import type { PromptAnalysis, PromptCluster } from '@/api/types';
+import type { PromptCluster } from '@/api/types';
 import { PLATFORM_LABELS } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,7 +21,17 @@ import { PromptsAnalysis } from './PromptsAnalysis';
 import { PromptsHiddenDialog } from './PromptsHiddenDialog';
 import { errorMessage, filterPromptGroups, hidePromptTextsChunked } from './promptsLib';
 
+type AnalysisRequest = Parameters<typeof getPromptAnalysis>[0];
+
+function promptAnalysisKey({ platform, agent, dir }: AnalysisRequest): string[] {
+  return ['prompt-analysis', platform, agent ?? '', dir ?? ''];
+}
+
 export function PromptsView() {
+  const promptTab = useAppStore((s) => s.promptTab);
+  const isActive = useAppStore((s) => s.view === 'prompt' && s.promptTab !== 'installed');
+  const isAnalysis = promptTab === 'analysis';
+  const setPromptTab = useAppStore((s) => s.setPromptTab);
   const platform = useAppStore((s) => s.platform);
   const selectedAgent = useAppStore((s) => s.selectedAgent);
   const settings = useAppStore((s) => s.settings);
@@ -47,16 +58,22 @@ export function PromptsView() {
   const promptsQuery = useQuery({
     queryKey: ['prompts', platform, agent ?? '', dir ?? ''],
     queryFn: () => getPrompts({ platform, agent, dir }),
+    enabled: isActive && !isAnalysis,
   });
-  const hiddenQuery = useQuery({ queryKey: ['prompts-hidden'], queryFn: getHiddenPrompts });
+  const hiddenQuery = useQuery({
+    queryKey: ['prompts-hidden'],
+    queryFn: getHiddenPrompts,
+    enabled: isActive && !isAnalysis,
+  });
   const hidden = hiddenQuery.data?.hidden ?? [];
 
   // Persisted 画像 restore (cached=1 probe; 204 → null). staleTime/gcTime Infinity:
   // probe once per scope, then the entry doubles as the store for fresh runs.
-  const analysisKey = ['prompt-analysis', platform, agent ?? '', dir ?? ''];
+  const analysisKey = promptAnalysisKey({ platform, agent, dir });
   const cachedAnalysisQuery = useQuery({
     queryKey: analysisKey,
     queryFn: () => getPromptAnalysis({ platform, agent, dir, cached: true }),
+    enabled: isActive && isAnalysis,
     staleTime: Infinity,
     gcTime: Infinity,
   });
@@ -64,15 +81,24 @@ export function PromptsView() {
 
   const [analysisStartedAt, setAnalysisStartedAt] = useState<number | null>(null);
   const analyzeMutation = useMutation({
-    mutationFn: (refresh: boolean) => getPromptAnalysis({ platform, agent, dir, refresh }),
-    onMutate: () => setAnalysisStartedAt(Date.now()),
-    onSuccess: (data) => queryClient.setQueryData(analysisKey, data),
-    onError: (error) => {
-      const failed: PromptAnalysis = { platform, clusters: [], overall: [], llmError: errorMessage(error) };
-      queryClient.setQueryData(analysisKey, failed);
+    mutationFn: (request: AnalysisRequest) => getPromptAnalysis(request),
+    onMutate: async (request) => {
+      setAnalysisStartedAt(Date.now());
+      await queryClient.cancelQueries({ queryKey: promptAnalysisKey(request) });
     },
-    onSettled: () => toast('画像分析完成'),
+    onSuccess: (data, request) => {
+      if (data) queryClient.setQueryData(promptAnalysisKey(request), data);
+      if (!data) toast.error('分析未返回结果');
+      else if (data.llmError) toast.error(`LLM 分析失败: ${data.llmError}`);
+      else toast.success('画像分析完成');
+    },
+    // A failed refresh must leave the last successful analysis available.
+    onError: (error) => toast.error(`分析失败: ${errorMessage(error)}`),
   });
+  const request = analyzeMutation.variables;
+  const mutationMatchesScope = request?.platform === platform && request?.agent === agent && request?.dir === dir;
+  const analyzing = mutationMatchesScope && analyzeMutation.isPending;
+  const analysisError = mutationMatchesScope && analyzeMutation.isError ? analyzeMutation.error : null;
 
   const hideMutation = useMutation({
     mutationFn: async ({ texts }: { texts: string[]; message: string }) => hidePromptTextsChunked(texts),
@@ -91,105 +117,153 @@ export function PromptsView() {
 
   const q = search.trim().toLowerCase();
 
-  if (promptsQuery.isPending) {
-    return <div className="py-10 text-center text-sm text-muted-foreground">Loading prompts…</div>;
-  }
-  if (promptsQuery.isError) {
-    return (
-      <div className="py-10 text-center text-sm text-muted-foreground">
-        Failed to load prompts: {errorMessage(promptsQuery.error)}
-      </div>
-    );
-  }
   const data = promptsQuery.data;
-  if (!data || data.groups.length === 0) {
-    return <div className="py-10 text-center text-sm text-muted-foreground">No prompts found.</div>;
-  }
-
-  const analyzeLabel = analyzeMutation.isPending
-    ? '分析中…'
-    : analysis && analysis.platform === platform
-      ? '重新分析'
-      : '🧮 聚类分析';
+  const analyzeLabel = analyzing ? '分析中…' : analysis ? '重新分析' : '开始聚类分析';
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          type="search"
-          className="h-8 w-72"
-          placeholder="按 prompt 文本 / 目录 / 会话过滤"
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-        />
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={analyzeMutation.isPending}
-          title="把相似 prompt 聚成模板簇，统计每类平均轮数/错误率，并由 Claude 给出改写建议（约 1-2 分钟）"
-          onClick={() => analyzeMutation.mutate(!!(analysis && analysis.platform === platform))}
-        >
-          {analyzeLabel}
-        </Button>
-        {hidden.length > 0 && (
-          <Button variant="link" size="sm" className="px-1" onClick={() => setManageOpen(true)}>
-            已隐藏 {hidden.length} · 管理
-          </Button>
-        )}
-      </div>
-
-      <div className="text-xs text-muted-foreground">
-        <span className="mr-1 rounded-full border border-border bg-secondary px-2 py-0.5">
-          📍 当前平台：{PLATFORM_LABELS[platform] || platform}
-        </span>
-        从会话历史自动提取的真人 prompt（已过滤工具输出与系统注入），按目录分组 — 每条可 ⭐ 收藏入库 ·{' '}
-        {data.totalPrompts} prompts / {data.totalSessions} sessions / {data.groups.length} directories
-        {q && filtered ? ` — showing ${filtered.shownPrompts} prompts / ${filtered.shownSessions} sessions` : ''}
-      </div>
-
-      <PromptsAnalysis
-        analysis={analysis}
-        loading={analyzeMutation.isPending}
-        startedAt={analysisStartedAt}
-        platform={platform}
-        savedPatterns={savedPatterns}
-        onSaveCluster={(c: PromptCluster) => {
-          const content = clusterPrefillContent(c);
-          if (!content) return;
-          openLibraryForm({
-            content,
-            source: 'history',
-            onSaved: () => setSavedPatterns((prev) => new Set(prev).add(c.pattern)),
-          });
-        }}
-      />
-
-      {filtered && filtered.groups.length > 0 ? (
-        filtered.groups.map((g) => (
-          <PromptGroupSection
-            key={g.directory}
-            group={g}
-            searchActive={!!q}
-            onHideSession={(s) =>
-              hideMutation.mutate({ texts: s.prompts.map((p) => p.text), message: `已隐藏 ${s.prompts.length} 条` })
-            }
-            onHidePrompt={(p) => hideMutation.mutate({ texts: [p.text], message: '已隐藏' })}
-            hidePending={hideMutation.isPending}
-            onStarPrompt={(p) =>
-              openLibraryForm({ name: heuristicLibraryName(p.text), content: p.text, source: platform })
-            }
-            onOpenSession={(id) => {
-              setSelectedSessionId(id);
-              setView('sessions');
-            }}
-          />
-        ))
+    <div className="app-page min-w-0 space-y-5 [[hidden]_&]:!hidden">
+      <header className="app-page-header work-page-header flex flex-wrap items-start gap-4">
+        <div className="work-page-title">
+          <span className="work-page-icon">
+            <Sparkles className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 space-y-1.5">
+            <span className="work-page-eyebrow">当前平台的提示词库</span>
+            <h2 className="text-xl font-semibold tracking-tight">{isAnalysis ? 'Prompt 分析' : '发现 Prompt'}</h2>
+            <p className="text-sm leading-6 text-muted-foreground">
+              <span className="mr-2 inline-block rounded-md border border-border bg-secondary px-2 py-0.5 text-xs">
+                📍 当前平台：{PLATFORM_LABELS[platform] || platform}
+              </span>
+              {isAnalysis ? (
+                '查看已保存的聚类结果。点击分析按钮后才会将提示词发送给 LLM，生成分析与改写建议。'
+              ) : (
+                <>
+                  从会话历史自动提取的真人 prompt（已过滤工具输出与系统注入），按目录分组，每条可 ⭐ 收藏入库。
+                  {data &&
+                    ` ${data.totalPrompts} prompts / ${data.totalSessions} sessions / ${data.groups.length} directories`}
+                  {q && filtered
+                    ? ` — showing ${filtered.shownPrompts} prompts / ${filtered.shownSessions} sessions`
+                    : ''}
+                </>
+              )}
+            </p>
+          </div>
+        </div>
+      </header>
+      {isAnalysis ? (
+        <>
+          <div className="work-page-toolbar flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={analyzing}
+              title="将提示词发送给 LLM，生成聚类分析与改写建议（约 1-3 分钟）"
+              onClick={() => analyzeMutation.mutate({ platform, agent, dir, refresh: !!analysis })}
+            >
+              {analyzeLabel}
+            </Button>
+          </div>
+          {cachedAnalysisQuery.isFetching && (
+            <div role="status" className="app-surface p-4 text-sm text-muted-foreground">
+              正在读取分析缓存…
+            </div>
+          )}
+          {(analysisError || cachedAnalysisQuery.isError) && (
+            <div role="alert" className="app-surface break-words p-4 text-sm text-destructive">
+              {analysisError ? '分析失败' : '读取分析缓存失败'}：
+              {errorMessage(analysisError || cachedAnalysisQuery.error)}
+              {analysis ? '。下方保留上次分析结果。' : '。可点击分析按钮重试。'}
+            </div>
+          )}
+          {analyzing && (
+            <PromptsAnalysis
+              analysis={null}
+              loading
+              startedAt={analysisStartedAt}
+              platform={platform}
+              savedPatterns={savedPatterns}
+              onSaveCluster={() => {}}
+            />
+          )}
+          {analysis ? (
+            <PromptsAnalysis
+              analysis={analysis}
+              loading={false}
+              startedAt={analysisStartedAt}
+              platform={platform}
+              savedPatterns={savedPatterns}
+              onSaveCluster={(c: PromptCluster) => {
+                const content = clusterPrefillContent(c);
+                if (!content) return;
+                openLibraryForm({
+                  content,
+                  source: 'history',
+                  onSaved: () => setSavedPatterns((prev) => new Set(prev).add(c.pattern)),
+                });
+              }}
+            />
+          ) : !analyzing && !cachedAnalysisQuery.isFetching && !analysisError && !cachedAnalysisQuery.isError ? (
+            <div className="app-surface px-4 py-12 text-center text-sm text-muted-foreground">
+              暂无已保存的分析。点击「开始聚类分析」后才会调用 LLM。
+            </div>
+          ) : null}
+        </>
       ) : (
-        <div className="py-10 text-center text-sm text-muted-foreground">没有匹配的 prompt。</div>
+        <>
+          <div className="work-page-toolbar flex flex-wrap items-center gap-2">
+            <Input
+              type="search"
+              className="h-9 min-w-0 w-full sm:max-w-sm"
+              placeholder="按 prompt 文本 / 目录 / 会话过滤"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+            <Button variant="outline" size="sm" onClick={() => setPromptTab('analysis')}>
+              查看聚类分析
+            </Button>
+            {hidden.length > 0 && (
+              <Button variant="link" size="sm" className="px-1" onClick={() => setManageOpen(true)}>
+                已隐藏 {hidden.length} · 管理
+              </Button>
+            )}
+          </div>
+
+          {promptsQuery.isPending ? (
+            <div className="app-surface py-10 text-center text-sm text-muted-foreground">Loading prompts…</div>
+          ) : promptsQuery.isError ? (
+            <div role="alert" className="app-surface break-words py-10 text-center text-sm text-destructive">
+              Failed to load prompts: {errorMessage(promptsQuery.error)}
+            </div>
+          ) : !data || data.groups.length === 0 ? (
+            <div className="app-surface py-10 text-center text-sm text-muted-foreground">No prompts found.</div>
+          ) : filtered && filtered.groups.length > 0 ? (
+            filtered.groups.map((g) => (
+              <PromptGroupSection
+                key={g.directory}
+                group={g}
+                searchActive={!!q}
+                onHideSession={(s) =>
+                  hideMutation.mutate({ texts: s.prompts.map((p) => p.text), message: `已隐藏 ${s.prompts.length} 条` })
+                }
+                onHidePrompt={(p) => hideMutation.mutate({ texts: [p.text], message: '已隐藏' })}
+                hidePending={hideMutation.isPending}
+                onStarPrompt={(p) =>
+                  openLibraryForm({ name: heuristicLibraryName(p.text), content: p.text, source: platform })
+                }
+                onOpenSession={(id) => {
+                  setSelectedSessionId(id);
+                  setView('sessions');
+                }}
+              />
+            ))
+          ) : (
+            <div className="app-surface px-4 py-12 text-center text-sm text-muted-foreground">没有匹配的 prompt。</div>
+          )}
+        </>
       )}
 
-      <PromptsHiddenDialog open={manageOpen} onOpenChange={setManageOpen} hidden={hidden} />
-      <LibraryFormDialog />
+      <PromptsHiddenDialog open={isActive && !isAnalysis && manageOpen} onOpenChange={setManageOpen} hidden={hidden} />
+      {isActive && <LibraryFormDialog />}
     </div>
   );
 }

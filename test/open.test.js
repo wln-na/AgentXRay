@@ -23,6 +23,7 @@ const { startServer, sendJson } = require('./helpers.js');
 
 const {
   resumeCommandFor,
+  APP_PLATFORMS,
   shellCommandLine,
   shellQuote,
   escapeAppleScript,
@@ -296,10 +297,12 @@ test('openSession deep-links doubao into the Doubao 2 conversation (https://www.
   });
   assert.equal(result.ok, true);
   assert.equal(result.action, 'open');
-  assert.match(result.detail, /已在 Doubao 2 中打开会话/);
+  assert.match(result.detail, new RegExp(`已在 ${APP_PLATFORMS.doubao.label} 中打开会话`));
   // The doubao deep link is an https URL, so it must be opened with `-a` to
   // stay inside the Doubao work client instead of the system default browser.
-  assert.deepEqual(calls, [{ file: 'open', args: ['-a', 'Doubao 2', 'https://www.doubao.com/chat/abc123'] }]);
+  assert.deepEqual(calls, [
+    { file: 'open', args: ['-a', APP_PLATFORMS.doubao.deepLinkApp, 'https://www.doubao.com/chat/abc123'] },
+  ]);
 });
 
 test('openSession falls back to the app launch when the doubao deep link fails', async () => {
@@ -313,13 +316,12 @@ test('openSession falls back to the app launch when the doubao deep link fails',
   }
   const result = await openSession('doubao', 'abc123', '/logs/t.jsonl', null, { isMac: true, run });
   assert.equal(result.ok, true);
-  // doubao targets Doubao 2 (com.bot.pc.doubao) by bundle id — `open -a Doubao`
-  // is ambiguous because the old Doubao.app shares the same display name.
+  // The active desktop profile determines the exact app and bundle used for launch.
   assert.deepEqual(calls, [
-    { file: 'open', args: ['-a', 'Doubao 2', 'https://www.doubao.com/chat/abc123'] },
-    { file: 'open', args: ['-b', 'com.bot.pc.doubao'] },
+    { file: 'open', args: ['-a', APP_PLATFORMS.doubao.deepLinkApp, 'https://www.doubao.com/chat/abc123'] },
+    { file: 'open', args: ['-b', APP_PLATFORMS.doubao.bundleId] },
   ]);
-  assert.match(result.detail, /已打开 Doubao 2/);
+  assert.match(result.detail, new RegExp(`已打开 ${APP_PLATFORMS.doubao.label}`));
 });
 
 test('openSession falls back to the display-name launch when both the doubao deep link and the bundle id fail', async () => {
@@ -335,9 +337,9 @@ test('openSession falls back to the display-name launch when both the doubao dee
   const result = await openSession('doubao', 'abc123', '/logs/t.jsonl', null, { isMac: true, run });
   assert.equal(result.ok, true);
   assert.deepEqual(calls, [
-    { file: 'open', args: ['-a', 'Doubao 2', 'https://www.doubao.com/chat/abc123'] },
-    { file: 'open', args: ['-b', 'com.bot.pc.doubao'] },
-    { file: 'open', args: ['-a', 'Doubao'] },
+    { file: 'open', args: ['-a', APP_PLATFORMS.doubao.deepLinkApp, 'https://www.doubao.com/chat/abc123'] },
+    { file: 'open', args: ['-b', APP_PLATFORMS.doubao.bundleId] },
+    { file: 'open', args: ['-a', APP_PLATFORMS.doubao.app] },
   ]);
 });
 

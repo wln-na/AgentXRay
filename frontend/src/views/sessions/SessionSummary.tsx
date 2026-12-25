@@ -1,19 +1,17 @@
-// Session overview: id/time/cwd/model header, time split + slowest turn,
-// persisted collapse (axr-summary-collapsed), stat filter badges, retry jump,
-// child-agent chips. 头部操作收在 HeaderActions 里（打开 ▾ / ⋯）。
+// Sidebar overview. SessionHeader owns the title and session-level actions.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import type { SessionDetail } from '@/api/types';
+import { PLATFORM_LABELS, type SessionDetail } from '@/api/types';
 import { useSharedClock } from '@/hooks/useSharedClock';
 import { formatDurationCompact } from '@/lib/pure';
 import { cn } from '@/lib/utils';
-import { loadStoredFlag, SUMMARY_COLLAPSED_KEY, saveStoredFlag, useAppStore } from '@/store';
+import { useAppStore } from '@/store';
 import { ChildAgentsSection } from '@/views/trace/ChildAgentsSection';
 import { ContextUsageCard } from './ContextUsageCard';
-import { HeaderActions } from './HeaderActions';
 import type { MsgFilter, TimingAnalysis } from './lib';
 import { computeSessionStats, sessionCost, summarizeTokens } from './lib';
+import { overviewCounts } from './overviewCounts';
 import { useSessionSummaries } from './queries';
 import { StatusPill } from './StatusPill';
 import { detailFacts, messageCount } from './sessionFacts';
@@ -67,13 +65,22 @@ export function SessionSummary({
 }) {
   const selectedSessionId = useAppStore((s) => s.selectedSessionId);
   const { data: sessions } = useSessionSummaries();
-  const [collapsed, setCollapsed] = useState(() => loadStoredFlag(SUMMARY_COLLAPSED_KEY, true));
-  const [pathCopied, setPathCopied] = useState(false);
+  const platform = useAppStore((s) => s.platform);
+  const [copiedPath, setCopiedPath] = useState<string | null>(null);
+  const copyRequest = useRef(0);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    setCopiedPath(null);
+    return () => {
+      copyRequest.current += 1;
+      if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+    };
+  }, [platform, selectedSessionId, detail.session?.id]);
   const clockNow = useSharedClock();
 
   const selectedSummary = sessions?.find((s) => s.id === selectedSessionId);
   const sessionFile = selectedSummary?.file;
-  const localPaths = Array.from(
+  const pathCandidates = Array.from(
     new Set(
       [
         detail.session?.sourcePath,
@@ -86,6 +93,27 @@ export function SessionSummary({
       ].filter((value): value is string => typeof value === 'string' && Boolean(value))
     )
   );
+  // `file` is often only the basename of filePath. Keep distinct paths, but
+  // avoid presenting the same file twice as if it were two different sources.
+  const localPaths = pathCandidates.filter(
+    (value) =>
+      /[\\/]/.test(value) ||
+      !pathCandidates.some((candidate) => /[\\/]/.test(candidate) && candidate.split(/[\\/]/).pop() === value)
+  );
+
+  const copyLocalPath = async (localPath: string): Promise<void> => {
+    const request = ++copyRequest.current;
+    if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+    setCopiedPath(null);
+    try {
+      await navigator.clipboard.writeText(localPath);
+      if (request !== copyRequest.current) return;
+      setCopiedPath(localPath);
+      copyTimer.current = setTimeout(() => setCopiedPath(null), 1500);
+    } catch (error) {
+      if (request === copyRequest.current) toast.error(`复制失败: ${(error as Error).message}`);
+    }
+  };
 
   const msgs = detail.messages;
   // Prefer server-computed stats (shipped by the session detail API) to skip
@@ -100,7 +128,7 @@ export function SessionSummary({
   const facts = useMemo(() => detailFacts(detail, selectedSummary), [detail, selectedSummary]);
   const projectPath = selectedSummary?.projectPath || detail.session?.projectPath || detail.session?.cwd || null;
   const explicitProjectName = selectedSummary?.projectName || detail.session?.projectName || null;
-  // cwd 回退时只显示最后一段目录名，完整路径放进 tooltip。
+  // Keep both the short project name and the full path readable in the sidebar.
   const projectName =
     explicitProjectName ||
     (projectPath
@@ -121,11 +149,12 @@ export function SessionSummary({
   const total = timing.totalDurationMs;
   const toolMs = timing.totalToolDurationMs || 0;
   const modelMs = total !== null ? Math.max(0, total - toolMs) : 0;
-  const topTools = Object.entries(stats.toolNames).length
-    ? Object.entries(stats.toolNames)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 8)
-    : (selectedSummary?.topTools || []).map((tool) => [tool.name, tool.count] as [string, number]).slice(0, 8);
+  const topTools =
+    detail.stats || Object.entries(stats.toolNames).length
+      ? Object.entries(stats.toolNames)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 8)
+      : (selectedSummary?.topTools || []).map((tool) => [tool.name, tool.count] as [string, number]).slice(0, 8);
   const topSkills = Object.entries(stats.skillNames)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 8);
@@ -135,325 +164,313 @@ export function SessionSummary({
   const topMcpServers = Object.entries(stats.mcpServers)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 8);
-  const toolCallCount = stats.toolCallCount || selectedSummary?.toolCallCount || 0;
-  const toolResultCount = stats.toolResultCount || selectedSummary?.toolResultCount || 0;
+  const counts = overviewCounts(detail, stats, selectedSummary);
+  const toolCallCount = counts.toolCalls;
+  const toolResultCount = counts.toolResults;
   const userCount = facts.userCount;
   const assistantCount = facts.assistantCount;
   const conversationCount = messageCount(facts);
-  const reasoningCount = msgs.filter((message) => message.role === 'reasoning').length;
-  const totalItemCount = msgs.length;
-
-  const toggleCollapsed = () => {
-    setCollapsed((prev) => {
-      saveStoredFlag(SUMMARY_COLLAPSED_KEY, !prev);
-      return !prev;
-    });
-  };
 
   return (
-    <div className="rounded-2xl border border-border/60 bg-card p-5 shadow-soft-md" data-testid="session-summary">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <h2
-            className="truncate text-lg font-semibold tracking-tight"
-            title={selectedSummary?.title || detail.session?.id || selectedSessionId}
-          >
-            {selectedSummary?.title || detail.session?.id || selectedSessionId}
-          </h2>
-          {/* 一行元信息：状态是唯一的高亮胶囊，其余用「·」分隔的纯文字。
-              日期不再单列（最近活动的 tooltip 里有完整时间，左侧卡片也有）。 */}
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-            <span data-testid="session-summary-status" title={status.hint} className="inline-flex">
-              <StatusPill
-                tone={status.tone}
-                label={status.label}
-                hint={status.hint}
-                pulse={status.kind === 'working'}
-              />
-            </span>
-            {activityLabel ? (
-              <span title={lastActivityTitle}>
-                最近活动 <span className="text-foreground/80">{activityLabel}</span>
+    <div className="min-w-0 space-y-3 break-words text-xs [overflow-wrap:anywhere]" data-testid="session-summary">
+      <div className="flex flex-wrap items-center gap-2">
+        <span data-testid="session-summary-status" title={status.hint} className="inline-flex">
+          <StatusPill tone={status.tone} label={status.label} hint={status.hint} pulse={status.kind === 'working'} />
+        </span>
+        {isArchived ? <span className="text-amber-700 dark:text-amber-300">已归档</span> : null}
+        {detail.session?.contentAvailable === false ? (
+          <span className="text-amber-700 dark:text-amber-300" title="日志里没有保留正文，只能看到元信息与计数">
+            本地未保留正文
+          </span>
+        ) : null}
+      </div>
+      <dl className="space-y-3" data-testid="session-overview-metadata">
+        <div>
+          <dt className="text-[11px] text-muted-foreground">平台</dt>
+          <dd className="mt-0.5">{PLATFORM_LABELS[platform] || platform}</dd>
+        </div>
+        {listModel ? (
+          <div>
+            <dt className="text-[11px] text-muted-foreground">模型</dt>
+            <dd className="mt-0.5 break-all">{listModel}</dd>
+          </div>
+        ) : null}
+        {projectName || projectPath ? (
+          <div>
+            <dt className="text-[11px] text-muted-foreground">项目</dt>
+            {projectName ? <dd className="mt-0.5">{projectName}</dd> : null}
+            {projectPath ? <dd className="mt-1 break-all text-[11px] text-muted-foreground">{projectPath}</dd> : null}
+          </div>
+        ) : null}
+        {facts.startedAt !== null ? (
+          <div>
+            <dt className="text-[11px] text-muted-foreground">开始时间</dt>
+            <dd className="mt-0.5">{new Date(facts.startedAt).toLocaleString()}</dd>
+          </div>
+        ) : null}
+        {activityLabel ? (
+          <div>
+            <dt className="text-[11px] text-muted-foreground">最近活动</dt>
+            <dd className="mt-0.5" title={lastActivityTitle}>
+              {activityLabel}
+            </dd>
+            <dd className="mt-0.5 text-[11px] text-muted-foreground">{lastActivityTitle}</dd>
+          </div>
+        ) : null}
+        {sessionDurationMs !== null ? (
+          <div title="按首条至末条有效消息的时间跨度计算，不包含末次活动后的空闲时间">
+            <dt className="text-[11px] text-muted-foreground">时长</dt>
+            <dd className="mt-0.5">{formatDurationCompact(sessionDurationMs)}</dd>
+          </div>
+        ) : null}
+      </dl>
+      <div className="space-y-3" data-testid="summary-body">
+        <div className="break-words rounded-md border border-border/70 p-2.5 text-[11px] text-muted-foreground">
+          <div className="flex flex-col items-start gap-2">
+            <span>会话 ID：{detail.session?.id || selectedSessionId}</span>
+            {detail.session?.dataSource ? <span>来源：{detail.session.dataSource}</span> : null}
+            {total !== null && timing.totalToolDurationMs !== null && total > 0 ? (
+              <span>
+                工具执行：{formatDurationCompact(toolMs)}（{Math.round((toolMs / total) * 100)}%） · 模型：
+                {formatDurationCompact(modelMs)}（{Math.round((modelMs / total) * 100)}%）
               </span>
             ) : null}
-            {sessionDurationMs !== null ? (
-              <span title="按首条至末条有效消息的时间跨度计算，不包含末次活动后的空闲时间">
-                时长 <span className="text-foreground/80">{formatDurationCompact(sessionDurationMs)}</span>
-              </span>
-            ) : null}
-            {listModel ? (
-              <span className="max-w-[220px] truncate" title={listModel}>
-                模型 <span className="text-foreground/80">{listModel.split('/').pop()}</span>
-              </span>
-            ) : null}
-            {projectName ? (
-              <span className="max-w-[220px] truncate" title={projectPath || projectName}>
-                项目 <span className="text-foreground/80">{projectName}</span>
-              </span>
-            ) : null}
-            <span title="按日志记录计数，与左侧会话列表、看板同一口径">
-              👤 {userCount} · 🤖 {assistantCount}
-            </span>
-            <span>{toolCallCount} 次工具调用</span>
-            {isArchived ? (
-              <span className="rounded border border-amber-500/50 bg-amber-500/10 px-1 py-px font-medium text-amber-700 dark:text-amber-300">
-                已归档
-              </span>
-            ) : null}
-            {detail.session?.contentAvailable === false ? (
-              <span
-                className="rounded border border-amber-500/50 bg-amber-500/10 px-1 py-px font-medium text-[#b7791f]"
-                title="日志里没有保留正文，只能看到元信息与计数"
+            {timing.slowestStep ? (
+              <button
+                type="button"
+                className="text-[#b7791f] hover:underline"
+                title={
+                  timing.slowestStep.anchorId
+                    ? `跳转到耗时最长的一轮（锚点：message-${timing.slowestStep.anchorId}）`
+                    : '跳转到耗时最长的一轮'
+                }
+                onClick={() => timing.slowestStep?.anchorId && onScrollToMessage(timing.slowestStep.anchorId)}
               >
-                本地未保留正文
-              </span>
+                最慢一轮：{formatDurationCompact(timing.slowestStep.deltaMs)}（{timing.slowestStep.label}）
+              </button>
             ) : null}
           </div>
+          {localPaths.length ? (
+            <div className="mt-2 space-y-1 border-t border-border/60 pt-2">
+              <div className="font-medium text-foreground">本地路径</div>
+              {localPaths.map((localPath) => (
+                <div key={localPath} className="space-y-0.5">
+                  <div className="text-[10px]">
+                    {localPath === detail.session?.trajectoryPath || localPath === selectedSummary?.trajectoryPath
+                      ? '执行轨迹文件'
+                      : /^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(localPath)
+                        ? '完整路径'
+                        : /[\\/]/.test(localPath)
+                          ? '相对路径'
+                          : '文件名'}
+                  </div>
+                  <button
+                    type="button"
+                    className="block max-w-full break-all text-left hover:text-foreground hover:underline"
+                    title={`点击复制本地路径：${localPath}`}
+                    onClick={() => copyLocalPath(localPath)}
+                  >
+                    {localPath}
+                    <span aria-live="polite" className="ml-1 text-primary">
+                      {copiedPath === localPath ? '已复制' : ''}
+                    </span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
         </div>
-        <HeaderActions detail={detail} collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
-      </div>
-
-      {!collapsed ? (
-        <div className="mt-3 space-y-3" data-testid="summary-body">
-          <div className="rounded-md border border-border/70 p-2.5 text-[11px] text-muted-foreground">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span>会话 ID：{detail.session?.id || selectedSessionId}</span>
-              {detail.session?.dataSource ? <span>来源：{detail.session.dataSource}</span> : null}
-              {total !== null && timing.totalToolDurationMs !== null && total > 0 ? (
-                <span>
-                  工具执行：{formatDurationCompact(toolMs)}（{Math.round((toolMs / total) * 100)}%） · 模型：
-                  {formatDurationCompact(modelMs)}（{Math.round((modelMs / total) * 100)}%）
-                </span>
+        <div className="grid min-w-0 grid-cols-1 gap-3">
+          <div className="rounded-md border border-border/70 p-2.5">
+            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Messages</div>
+            <div className="flex flex-wrap gap-1">
+              <FilterBadge
+                active={msgFilter === 'user'}
+                onClick={() => setMsgFilter('user')}
+                title="Click to show only user messages"
+              >
+                👤 User: {userCount}
+              </FilterBadge>
+              <FilterBadge
+                active={msgFilter === 'assistant'}
+                onClick={() => setMsgFilter('assistant')}
+                title="按助手记录筛选；包含执行过程中的中间进度和最终回复"
+              >
+                🤖 助手记录：{assistantCount}
+              </FilterBadge>
+              <span
+                className="rounded-full bg-secondary/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground"
+                title={`优先按 final_answer 记录统计；当前会话有 ${counts.assistantReplies} 条最终回复。没有明确回复阶段的平台会回退为助手记录数`}
+              >
+                ✅ 助手回复：{counts.assistantReplies}
+              </span>
+              <span
+                className="rounded-full bg-secondary/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground"
+                title="用户请求和助手记录的合计，不含工具调用、工具结果和单独保存的系统上下文"
+              >
+                💬 对话消息：{conversationCount}
+              </span>
+            </div>
+          </div>
+          <div className="rounded-md border border-border/70 p-2.5">
+            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Activity</div>
+            <div className="flex flex-wrap gap-1">
+              <span
+                className="rounded-full bg-secondary/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground"
+                title="仅统计当前已加载记录中的推理，加载更早记录后会增加"
+              >
+                🧠 已加载推理：{counts.loadedReasoning}
+              </span>
+              <span
+                className="rounded-full bg-secondary/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground"
+                title="当前时间线中的规范化记录，包括用户、助手进度/回复、工具调用和工具结果；不含单独保存的系统上下文"
+              >
+                📊 时间线记录：{counts.totalItems}
+              </span>
+              <span className="px-2.5 py-1 text-[11px] text-muted-foreground">
+                已加载 {counts.loadedItems} / {counts.totalItems} 条
+              </span>
+            </div>
+          </div>
+          <div className="rounded-md border border-border/70 p-2.5">
+            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Tools</div>
+            <div className="flex flex-wrap gap-1">
+              <FilterBadge
+                active={msgFilter === 'toolCall'}
+                onClick={() => setMsgFilter('toolCall')}
+                title="Click to show only tool calls"
+              >
+                🔧 {counts.globalTools ? '工具调用' : '已加载工具调用'}：{toolCallCount}
+              </FilterBadge>
+              <FilterBadge
+                active={msgFilter === 'toolResult'}
+                onClick={() => setMsgFilter('toolResult')}
+                title="Click to show only tool results"
+              >
+                📋 {counts.globalTools ? '工具结果' : '已加载工具结果'}：{toolResultCount}
+              </FilterBadge>
+              {stats.errorCount ? (
+                <FilterBadge
+                  active={msgFilter === 'error'}
+                  onClick={() => setMsgFilter('error')}
+                  title="Click to show only error tool results"
+                  className="text-[#ff7b72]"
+                >
+                  ❌ Errors: {stats.errorCount}
+                </FilterBadge>
               ) : null}
-              {timing.slowestStep ? (
+              {stats.totalRetryTools > 0 ? (
                 <button
                   type="button"
-                  className="text-[#b7791f] hover:underline"
-                  title={
-                    timing.slowestStep.anchorId
-                      ? `跳转到耗时最长的一轮（锚点：message-${timing.slowestStep.anchorId}）`
-                      : '跳转到耗时最长的一轮'
-                  }
-                  onClick={() => timing.slowestStep?.anchorId && onScrollToMessage(timing.slowestStep.anchorId)}
+                  className="rounded border border-border px-1.5 py-0.5 text-[11px] text-[#a5d6ff]"
+                  title={`Click to jump to first retry · ${stats.totalRetryTools} tool${stats.totalRetryTools > 1 ? 's' : ''} retried (${stats.totalRetryAttempts} extra attempt${stats.totalRetryAttempts > 1 ? 's' : ''})`}
+                  onClick={onRetryJump}
+                  data-testid="retry-jump"
                 >
-                  最慢一轮：{formatDurationCompact(timing.slowestStep.deltaMs)}（{timing.slowestStep.label}）
+                  🔄 Retried: {stats.totalRetryTools} tool{stats.totalRetryTools > 1 ? 's' : ''} ·{' '}
+                  {stats.totalRetryAttempts} extra attempt{stats.totalRetryAttempts > 1 ? 's' : ''}
                 </button>
               ) : null}
+              {stats.spawnCount ? (
+                <FilterBadge
+                  active={msgFilter === 'spawn'}
+                  onClick={() => setMsgFilter('spawn')}
+                  title="Click to show only spawn calls"
+                  className="text-[#f0883e]"
+                >
+                  🔗 Spawns: {stats.spawnCount}
+                </FilterBadge>
+              ) : null}
             </div>
-            {localPaths.length ? (
-              <div className="mt-2 space-y-1 border-t border-border/60 pt-2">
-                <div className="font-medium text-foreground">本地路径</div>
-                {localPaths.map((localPath) => (
-                  <button
-                    key={localPath}
-                    type="button"
-                    className="block max-w-full truncate text-left hover:text-foreground hover:underline"
-                    title={`点击复制本地路径：${localPath}`}
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(localPath);
-                        setPathCopied(true);
-                        setTimeout(() => setPathCopied(false), 1500);
-                      } catch (error) {
-                        toast.error(`复制失败: ${(error as Error).message}`);
-                      }
-                    }}
+          </div>
+          <div className="rounded-md border border-border/70 p-2.5">
+            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Top Tools
+            </div>
+            {topTools.length ? (
+              <div className="flex flex-wrap gap-1.5">
+                {topTools.map(([name, count]) => (
+                  <span
+                    key={name}
+                    className="rounded border border-border bg-secondary/30 px-1.5 py-0.5 text-[11px] text-muted-foreground"
                   >
-                    {pathCopied ? '已复制!' : localPath}
-                  </button>
+                    {name} ×{count}
+                  </span>
                 ))}
               </div>
-            ) : null}
+            ) : (
+              <div className="text-[11px] text-muted-foreground">本会话没有记录到工具调用</div>
+            )}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <div className="rounded-md border border-border/70 p-2.5">
-              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Messages
-              </div>
-              <div className="flex flex-wrap gap-1">
-                <FilterBadge
-                  active={msgFilter === 'user'}
-                  onClick={() => setMsgFilter('user')}
-                  title="Click to show only user messages"
-                >
-                  👤 User: {userCount}
-                </FilterBadge>
-                <FilterBadge
-                  active={msgFilter === 'assistant'}
-                  onClick={() => setMsgFilter('assistant')}
-                  title="Click to show only assistant messages"
-                >
-                  🤖 Assistant: {assistantCount}
-                </FilterBadge>
-                <span
-                  className="rounded-full bg-secondary/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground"
-                  title="用户 + 助手记录条数（与列表、看板同一口径）"
-                >
-                  💬 消息合计：{conversationCount}
-                </span>
-              </div>
+          <div className="rounded-md border border-border/70 p-2.5">
+            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              MCP 使用（按 Server）
             </div>
-            <div className="rounded-md border border-border/70 p-2.5">
-              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Activity
-              </div>
-              <div className="flex flex-wrap gap-1">
-                <span
-                  className="rounded-full bg-secondary/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground"
-                  title="Model reasoning records"
-                >
-                  🧠 Reasoning: {reasoningCount}
-                </span>
-                <span
-                  className="rounded-full bg-secondary/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground"
-                  title="All normalized transcript items, including conversation, reasoning, and tool records"
-                >
-                  📊 Total Items: {totalItemCount}
-                </span>
-              </div>
-            </div>
-            <div className="rounded-md border border-border/70 p-2.5">
-              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Tools</div>
-              <div className="flex flex-wrap gap-1">
-                <FilterBadge
-                  active={msgFilter === 'toolCall'}
-                  onClick={() => setMsgFilter('toolCall')}
-                  title="Click to show only tool calls"
-                >
-                  🔧 Tool Calls: {toolCallCount}
-                </FilterBadge>
-                <FilterBadge
-                  active={msgFilter === 'toolResult'}
-                  onClick={() => setMsgFilter('toolResult')}
-                  title="Click to show only tool results"
-                >
-                  📋 Tool Results: {toolResultCount}
-                </FilterBadge>
-                {stats.errorCount ? (
-                  <FilterBadge
-                    active={msgFilter === 'error'}
-                    onClick={() => setMsgFilter('error')}
-                    title="Click to show only error tool results"
-                    className="text-[#ff7b72]"
+            {topMcpServers.length ? (
+              <div className="flex flex-wrap gap-1.5">
+                {topMcpServers.map(([name, count]) => (
+                  <span
+                    key={name}
+                    className="rounded border border-sky-500/30 bg-sky-500/5 px-1.5 py-0.5 text-[11px] text-foreground"
                   >
-                    ❌ Errors: {stats.errorCount}
-                  </FilterBadge>
-                ) : null}
-                {stats.totalRetryTools > 0 ? (
-                  <button
-                    type="button"
-                    className="rounded border border-border px-1.5 py-0.5 text-[11px] text-[#a5d6ff]"
-                    title={`Click to jump to first retry · ${stats.totalRetryTools} tool${stats.totalRetryTools > 1 ? 's' : ''} retried (${stats.totalRetryAttempts} extra attempt${stats.totalRetryAttempts > 1 ? 's' : ''})`}
-                    onClick={onRetryJump}
-                    data-testid="retry-jump"
-                  >
-                    🔄 Retried: {stats.totalRetryTools} tool{stats.totalRetryTools > 1 ? 's' : ''} ·{' '}
-                    {stats.totalRetryAttempts} extra attempt{stats.totalRetryAttempts > 1 ? 's' : ''}
-                  </button>
-                ) : null}
-                {stats.spawnCount ? (
-                  <FilterBadge
-                    active={msgFilter === 'spawn'}
-                    onClick={() => setMsgFilter('spawn')}
-                    title="Click to show only spawn calls"
-                    className="text-[#f0883e]"
-                  >
-                    🔗 Spawns: {stats.spawnCount}
-                  </FilterBadge>
-                ) : null}
+                    {name} ×{count}
+                  </span>
+                ))}
               </div>
-            </div>
-            <div className="rounded-md border border-border/70 p-2.5">
-              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Top Tools
-              </div>
-              {topTools.length ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {topTools.map(([name, count]) => (
-                    <span
-                      key={name}
-                      className="rounded border border-border bg-secondary/30 px-1.5 py-0.5 text-[11px] text-muted-foreground"
-                    >
-                      {name} ×{count}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-[11px] text-muted-foreground">本会话没有记录到工具调用</div>
-              )}
-            </div>
-            <div className="rounded-md border border-border/70 p-2.5">
-              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                MCP 使用（按 Server）
-              </div>
-              {topMcpServers.length ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {topMcpServers.map(([name, count]) => (
-                    <span
-                      key={name}
-                      className="rounded border border-sky-500/30 bg-sky-500/5 px-1.5 py-0.5 text-[11px] text-foreground"
-                    >
-                      {name} ×{count}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-[11px] text-muted-foreground">本会话没有记录到 MCP 工具调用</div>
-              )}
-              <div className="mt-1 text-[10px] text-muted-foreground">按 mcp__server__tool 原生工具名汇总</div>
-            </div>
-            <div className="rounded-md border border-border/70 p-2.5">
-              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Skill 使用
-              </div>
-              {topSkills.length ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {topSkills.map(([name, count]) => (
-                    <span
-                      key={name}
-                      className="rounded border border-primary/30 bg-primary/5 px-1.5 py-0.5 text-[11px] text-foreground"
-                    >
-                      {name} ×{count}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-[11px] text-muted-foreground">本会话没有记录到 Skill 加载</div>
-              )}
-              <div className="mt-1 text-[10px] text-muted-foreground">
-                按原生 Skill 工具调用及实际读取 SKILL.md 统计
-              </div>
-              <div className="mt-2 border-t border-border/60 pt-2 text-[10px] font-medium text-muted-foreground">
-                Skill 目录文件读取
-              </div>
-              {topSkillFileReads.length ? (
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  {topSkillFileReads.map(([name, count]) => (
-                    <span
-                      key={name}
-                      className="rounded border border-border bg-secondary/30 px-1.5 py-0.5 text-[11px] text-muted-foreground"
-                    >
-                      {name} ×{count}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <div className="mt-1 text-[11px] text-muted-foreground">本会话没有记录到 Skill 从属文件读取</div>
-              )}
-            </div>
-            <ContextUsageCard
-              usage={contextUsage}
-              cumulative={{ tokens: tokenSummary, cost }}
-              unavailableNote={
-                detail.session?.dataSource === 'indexeddb'
-                  ? 'Doubao 的 trajectory 与 IndexedDB 本地记录未提供 Token usage，无法计算上下文用量。'
-                  : undefined
-              }
-            />
+            ) : (
+              <div className="text-[11px] text-muted-foreground">本会话没有记录到 MCP 工具调用</div>
+            )}
+            <div className="mt-1 text-[10px] text-muted-foreground">按 mcp__server__tool 原生工具名汇总</div>
           </div>
-          <ChildAgentsSection />
+          <div className="rounded-md border border-border/70 p-2.5">
+            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Skill 使用
+            </div>
+            {topSkills.length ? (
+              <div className="flex flex-wrap gap-1.5">
+                {topSkills.map(([name, count]) => (
+                  <span
+                    key={name}
+                    className="rounded border border-primary/30 bg-primary/5 px-1.5 py-0.5 text-[11px] text-foreground"
+                  >
+                    {name} ×{count}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <div className="text-[11px] text-muted-foreground">本会话没有记录到 Skill 加载</div>
+            )}
+            <div className="mt-1 text-[10px] text-muted-foreground">按原生 Skill 工具调用及实际读取 SKILL.md 统计</div>
+            <div className="mt-2 border-t border-border/60 pt-2 text-[10px] font-medium text-muted-foreground">
+              Skill 目录文件读取
+            </div>
+            {topSkillFileReads.length ? (
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {topSkillFileReads.map(([name, count]) => (
+                  <span
+                    key={name}
+                    className="rounded border border-border bg-secondary/30 px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                  >
+                    {name} ×{count}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-1 text-[11px] text-muted-foreground">本会话没有记录到 Skill 从属文件读取</div>
+            )}
+          </div>
+          <ContextUsageCard
+            usage={contextUsage}
+            cumulative={{ tokens: tokenSummary, cost }}
+            unavailableNote={
+              detail.session?.dataSource === 'indexeddb'
+                ? 'Doubao 的 trajectory 与 IndexedDB 本地记录未提供 Token usage，无法计算上下文用量。'
+                : undefined
+            }
+          />
         </div>
-      ) : null}
+        <ChildAgentsSection />
+      </div>
     </div>
   );
 }

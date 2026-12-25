@@ -361,3 +361,29 @@ test('createStateClient：stop() 后不再重连且清退避定时器', () => {
   assert.equal(http.conns.length, 1);
   assert.equal(clock.pending().length, 0);
 });
+
+test('createStateClient supports the work-item SSE path and generic event callback', () => {
+  const http = makeFakeHttp();
+  const clock = makeClock();
+  const events = [];
+  const client = createStateClient({
+    host: 'h',
+    port: 1,
+    path: '/api/work-items/events',
+    httpGet: http.httpGet,
+    setTimeout: clock.setTimeoutFn,
+    clearTimeout: clock.clearTimeoutFn,
+    onEvent: (event) => events.push(event),
+  });
+  client.start();
+  assert.equal(http.conns[0].opts.path, '/api/work-items/events');
+  http.conns[0].respond();
+  http.conns[0].data('event: connected\ndata: {"generated_at":"now"}\n\n');
+  http.conns[0].data('event: work-item-event\ndata: {"type":"turn_watch_error","message":"boom"}\n\n');
+  assert.deepEqual(
+    events.map((event) => event.event),
+    ['connected', 'work-item-event']
+  );
+  assert.match(events[1].data, /turn_watch_error/);
+  client.stop();
+});

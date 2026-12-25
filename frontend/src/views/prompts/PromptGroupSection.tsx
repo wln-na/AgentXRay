@@ -35,10 +35,10 @@ export function PromptGroupSection({
   const groupPromptCount = group.sessions.reduce((m, s) => m + s.promptCount, 0);
 
   return (
-    <section className="rounded-lg border border-border bg-card p-3">
-      <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
-        <span className="break-all">{group.directory}</span>
-        <span className="font-normal text-muted-foreground">
+    <section className="app-surface min-w-0 p-4 sm:p-5">
+      <h3 className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold">
+        <span className="min-w-0 break-all">{group.directory}</span>
+        <span className="text-xs font-normal text-muted-foreground">
           — {group.sessions.length} sessions / {groupPromptCount} prompts
         </span>
       </h3>
@@ -48,7 +48,7 @@ export function PromptGroupSection({
           const expanded = openOverrides[si] ?? searchActive;
           const dateStr = s.timestamp ? new Date(s.timestamp).toLocaleString() : '—';
           return (
-            <div key={s.id} className="rounded-md border border-border/70">
+            <div key={s.id} className="min-w-0 overflow-hidden rounded-md border border-border">
               <div
                 role="treeitem"
                 tabIndex={0}
@@ -82,14 +82,14 @@ export function PromptGroupSection({
                 <span className="min-w-0 flex-1 truncate text-foreground/80" title={s.prompts[0].text.slice(0, 500)}>
                   {s.prompts[0].text.replace(/\s+/g, ' ').slice(0, 160)}
                 </span>
-                {s.slug && <span className="text-muted-foreground">{s.slug}</span>}
-                {s.title && <span className="text-muted-foreground">{s.title}</span>}
+                {s.slug && <span className="max-w-full truncate text-muted-foreground">{s.slug}</span>}
+                {s.title && <span className="max-w-full truncate text-muted-foreground">{s.title}</span>}
                 <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
                   {s.promptCount} prompt{s.promptCount > 1 ? 's' : ''}
                 </span>
                 <button
                   type="button"
-                  className="rounded px-1.5 py-0.5 opacity-0 transition-opacity hover:bg-destructive/20 group-hover/session:opacity-100"
+                  className="rounded px-1.5 py-0.5 transition-opacity hover:bg-destructive/20 focus-visible:opacity-100 sm:opacity-0 sm:group-hover/session:opacity-100"
                   title="隐藏本 session 全部 prompt"
                   disabled={hidePending}
                   onClick={(e) => {
