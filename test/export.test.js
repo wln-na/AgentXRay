@@ -143,3 +143,9 @@ test('export API', async (t) => {
     await getText(srv.base, '/api/openclaw/sessions/whatever/export?format=md', 400);
   });
 });
+
+test('Markdown metadata keeps backslashes, pipes and line breaks inside a single cell', () => {
+  const cwd = 'one\\|two\r\nthree|four';
+  const md = renderSessionMarkdown('codex', { session: { cwd }, messages: [] });
+  assert.ok(md.split('\n').includes(`| Working directory | one${'\\'.repeat(3)}|two three\\|four |`));
+});

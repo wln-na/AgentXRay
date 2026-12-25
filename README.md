@@ -281,6 +281,8 @@ The web UI is built on a local HTTP API. Common entry points:
 | Export | `GET /api/:platform/sessions/:id/export?format=md\|html`, `GET /api/otlp/:platform/:sessionId` |
 | Health check | `GET /health` |
 
+The prompt library reads regular Markdown files only. Linked files are skipped. Installation returns HTTP 409 if a destination is linked, or if a rename would overwrite another command. Choose a different name or use a regular file and directory.
+
 The server limits requests per IP address per minute. The prompt library allows 120 reads, 60 other writes or actions, and 6 Fabric imports in separate pools. Backup status allows 120 checks and manual backup allows 6 runs. On HTTP 429, wait for the number of seconds in `Retry-After` before retrying.
 
 ## Architecture
