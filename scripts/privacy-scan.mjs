@@ -1,12 +1,36 @@
 #!/usr/bin/env node
 
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-const PLACEHOLDER_USERS = new Set(['example', 'test', 'fake', 'demo', 'user', 'redacted', 'fixture']);
-const SENSITIVE_SESSION_PREFIXES = ['01a1f32c', '01a2a62b', '01a2a6df'];
-const SENSITIVE_SHORT_IDS = ['34e6c599', 'a9c1a3ca', '62349109', 'c773cde1', 'a500d09e'];
+const PLACEHOLDER_USERS = new Set([
+  'example',
+  'test',
+  'fake',
+  'demo',
+  'user',
+  'redacted',
+  'fixture',
+  'alice',
+  'bob',
+  'tester',
+  'me',
+  'u',
+]);
+// Match previously reported short handles without copying them into the rule source.
+const knownHandles = new Set([
+  '54f564874b6d4910ad6fa4dd0161c0d94db58fc48cff7df50cb9a47a3aa36aa3',
+  '6b1044da470c635c5fd79f7e37d2cb165bcfd25febf79b3d517b90bdd5c155ee',
+  '50341aded29ac7af53ad55d211d74e60e10dac749e5aca1aaa50c8dcdc162c64',
+  '0161b19c0306df87b17857c283d519cac2bf227995cb868d4dc7859f64cf3a1d',
+  '05701ba0d573bfaa3ca875bc6eb61dedb09e308130d469f7275c81cb279ab982',
+  'd9184e2be0e7a32e19b74d2b8dcd1a36f7bda11af2d71be51f02a082045b2de1',
+  '53ea62033442ed5149c5dcd19b3439004e85f0fdf9818fc98688086db92372ba',
+  '3cf720d565b06d4e0caf0b68bad990371ae7a1a6e87af6f2875e492150084947',
+]);
+const uuidPattern = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/gi;
 const SECRET_PATTERNS = [
   { rule: 'private-key', pattern: /-----BEGIN [A-Z ]+PRIVATE KEY-----/i },
   {
@@ -33,30 +57,28 @@ function contentFor(file, mode, ref) {
 }
 
 function isPlaceholderLine(line) {
-  return /fixture|placeholder|example|fake|redacted|synthetic|test-only|test-only/i.test(line);
+  return /fixture|placeholder|example|fake|redacted|synthetic|test-only/i.test(line);
 }
 
 export function scanText(text, file = '<text>') {
   const findings = [];
-  const homeUser = basename(process.env.HOME || '').toLowerCase();
-  const forbiddenUsers = new Set(['linda']);
-  if (homeUser && !PLACEHOLDER_USERS.has(homeUser)) forbiddenUsers.add(homeUser);
-
   for (const [index, line] of String(text).split(/\r?\n/).entries()) {
     const lineNumber = index + 1;
-    const add = (rule, match = line.trim().slice(0, 180)) => findings.push({ file, line: lineNumber, rule, match });
-    const pathMatch = line.match(/\/(?:Users|home)\/([^/\s'"`]+)/i);
-    if (pathMatch && forbiddenUsers.has(pathMatch[1].toLowerCase())) add('personal-path', pathMatch[0]);
-
-    for (const prefix of SENSITIVE_SESSION_PREFIXES) {
-      if (line.toLowerCase().includes(prefix)) add('known-session-prefix', prefix);
+    const add = (rule) => findings.push({ file, line: lineNumber, rule });
+    const normalized = line.replaceAll('\\/', '/');
+    for (const [, name] of normalized.matchAll(/(?:^|file:\/\/|[^a-z0-9_./-])\/(?:Users|home)\/([\w.-]+)/gi)) {
+      if (!PLACEHOLDER_USERS.has(name.toLowerCase())) add('personal-path');
     }
-    for (const shortId of SENSITIVE_SHORT_IDS) {
-      if (line.toLowerCase().includes(shortId)) add('known-session-short-id', shortId);
+    for (const [id] of line.matchAll(uuidPattern)) {
+      // Test fixtures use repeated digits or explicit counter suffixes.
+      if (!/(.)\1{3}/.test(id)) add('session-identifier');
+    }
+    for (const [id] of line.matchAll(/(?<![0-9a-f])[0-9a-f]{8}(?![0-9a-f])/gi)) {
+      if (knownHandles.has(createHash('sha256').update(id.toLowerCase()).digest('hex'))) add('known-session-id');
     }
 
     const feishuId = line.match(/\b(?:oc|ou)_[a-z0-9]{16,}\b/i);
-    if (feishuId && !isPlaceholderLine(line)) add('feishu-identifier', feishuId[0]);
+    if (feishuId && !isPlaceholderLine(line)) add('feishu-identifier');
 
     for (const { rule, pattern } of SECRET_PATTERNS) {
       if (pattern.test(line) && !isPlaceholderLine(line)) add(rule);
@@ -65,7 +87,7 @@ export function scanText(text, file = '<text>') {
     const credential = line.match(
       /\b(?:password|passwd|secret|api[_-]?key)\s*=\s*['"]?([A-Za-z0-9][A-Za-z0-9_-]{11,})/i
     );
-    if (credential && !isPlaceholderLine(line)) add('credential-assignment', credential[0].slice(0, 120));
+    if (credential && !isPlaceholderLine(line)) add('credential-assignment');
   }
   return findings;
 }
@@ -73,12 +95,11 @@ export function scanText(text, file = '<text>') {
 export function scanFiles(files, mode, ref) {
   const findings = [];
   for (const file of files.filter(Boolean)) {
-    if (file === 'scripts/privacy-scan.mjs' || file === 'test/privacy-scan.test.js') continue;
     if (/\.(png|jpg|jpeg|gif|ico|mp3|wav|zip|gz|sqlite|db)$/i.test(file)) continue;
     try {
       findings.push(...scanText(contentFor(file, mode, ref), file));
-    } catch (error) {
-      findings.push({ file, line: 0, rule: 'unreadable-file', match: error.message });
+    } catch {
+      findings.push({ file, line: 0, rule: 'unreadable-file' });
     }
   }
   return findings;
@@ -109,7 +130,7 @@ function main() {
   if (findings.length) {
     console.error(`Privacy scan failed with ${findings.length} finding(s).`);
     for (const item of findings.slice(0, 80)) {
-      console.error(`- ${item.ref ? `${item.ref}:` : ''}${item.file}:${item.line} [${item.rule}] ${item.match}`);
+      console.error(`- ${item.ref ? `${item.ref}:` : ''}${item.file}:${item.line} [${item.rule}]`);
     }
     if (findings.length > 80) console.error(`- ... ${findings.length - 80} more`);
     process.exitCode = 1;
@@ -118,4 +139,4 @@ function main() {
   console.log(`Privacy scan passed (${mode}${refs.length ? `, ${refs.length} refs` : ''}).`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

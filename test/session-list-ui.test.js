@@ -326,7 +326,7 @@ describe('selection effect integration with mocked store and query callbacks', (
     const first100 = sessions(100);
     harness.choose('s0');
     harness.run({ sessions: first100, filtered: first100 });
-    const targetId = '25685539-3ddf-40fc-ba0c-3db6d82bbf0f';
+    const targetId = '01900000-0000-4000-8000-000000000052';
     harness.choose(targetId);
     harness.run({ sessions: first100, filtered: first100 });
     assert.equal(harness.selected, targetId);

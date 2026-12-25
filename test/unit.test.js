@@ -1454,7 +1454,7 @@ function makeTempCodexDir() {
 test('findCodexSessionFileFast matches exact session filename in active dir', async () => {
   const base = makeTempCodexDir();
   try {
-    const sessionName = 'rollout-2026-03-31T13-18-02-019d4253-d114-7da1-89b7-826bb51867b6';
+    const sessionName = 'rollout-2026-03-31T13-18-02-01900000-0000-7000-8000-000000000050';
     fs.writeFileSync(path.join(base, `${sessionName}.jsonl`), '{}');
     const found = await codex.findCodexSessionFileFast(base, sessionName);
     assert.equal(found, path.join(base, `${sessionName}.jsonl`));
@@ -1466,7 +1466,7 @@ test('findCodexSessionFileFast matches exact session filename in active dir', as
 test('findCodexSessionFileFast matches by uuid suffix', async () => {
   const base = makeTempCodexDir();
   try {
-    const uuid = '019d4253-d114-7da1-89b7-826bb51867b6';
+    const uuid = '01900000-0000-7000-8000-000000000050';
     const fullName = `rollout-2026-03-31T13-18-02-${uuid}`;
     fs.writeFileSync(path.join(base, `${fullName}.jsonl`), '{}');
     const found = await codex.findCodexSessionFileFast(base, uuid);
@@ -1479,7 +1479,7 @@ test('findCodexSessionFileFast matches by uuid suffix', async () => {
 test('findCodexSessionFileFast finds file in archived_sessions dir', async () => {
   const base = makeTempCodexDir();
   try {
-    const sessionName = 'rollout-2026-01-01T00-00-00-abcdef01-1234-5678-9abc-def012345678';
+    const sessionName = 'rollout-2026-01-01T00-00-00-01900000-0000-7000-8000-000000000053';
     fs.writeFileSync(path.join(base, 'archived_sessions', `${sessionName}.jsonl`), '{}');
     const found = await codex.findCodexSessionFileFast(base, sessionName);
     assert.equal(found, path.join(base, 'archived_sessions', `${sessionName}.jsonl`));
